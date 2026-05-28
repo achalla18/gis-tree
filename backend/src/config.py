@@ -1,0 +1,248 @@
+from pathlib import Path
+import sys
+
+# ---------------------------------------------------------------------------
+# Project root and data directories
+# ---------------------------------------------------------------------------
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
+
+DATA_DIR = PROJECT_ROOT / "data"
+RAW_DATA_DIR = DATA_DIR / "raw"
+PROCESSED_DATA_DIR = DATA_DIR / "processed"
+
+STATEWIDE_PROCESSED_DIR = PROCESSED_DATA_DIR / "statewide"
+COUNTIES_PROCESSED_DIR  = PROCESSED_DATA_DIR / "counties"
+
+FRONTEND_PROCESSED_DIR = PROJECT_ROOT / "frontend" / "public" / "processed"
+
+DOWNLOAD_MANIFEST_PATH = RAW_DATA_DIR / "download_manifest.json"
+
+# ---------------------------------------------------------------------------
+# Coordinate reference systems
+# ---------------------------------------------------------------------------
+CRS_WGS84         = "EPSG:4326"
+CRS_MD_STATE_PLANE = "EPSG:26985"   # NAD83 / Maryland (metres)
+CRS_WEB_MERCATOR  = "EPSG:3857"
+
+ANALYSIS_CRS         = CRS_MD_STATE_PLANE   # all distance/area work
+WEB_CRS              = CRS_WGS84            # all outputs/exports
+ARCGIS_WEB_MERCATOR  = 3857                 # WKID integer for API queries
+
+# ---------------------------------------------------------------------------
+# Grid resolution
+# ---------------------------------------------------------------------------
+GRID_CELL_SIZE_M = 200       # legacy constant kept for back-compat
+COUNTY_GRID_SIZE_METERS = 250  # default for scoring pipeline
+
+# ---------------------------------------------------------------------------
+# Key file paths
+# ---------------------------------------------------------------------------
+COUNTY_BOUNDARIES_PATH  = RAW_DATA_DIR / "maryland_counties" / "maryland_counties.geojson"
+CANOPY_RASTER_PATH      = RAW_DATA_DIR / "canopy" / "maryland_canopy.tif"
+LANDCOVER_RASTER_PATH   = RAW_DATA_DIR / "landcover" / "chesapeake_lulc.tif"
+
+# County-specific raw data layout
+COUNTY_RAW_DIR = RAW_DATA_DIR / "counties"
+
+COUNTY_LAYER_FILENAMES = {
+    "streams": "streams.geojson",
+    "roads":   "roads.geojson",
+    "schools": "schools.geojson",
+    "parks":   "parks.geojson",
+    "parcels": "parcels.geojson",
+    "soils":   "ssurgo_soils.geojson",
+}
+
+COUNTY_DOWNLOADABLE_LAYERS = ["streams", "roads", "schools", "parks", "parcels", "soils"]
+LARGE_COUNTY_LAYERS        = ["parcels", "soils"]
+
+# ---------------------------------------------------------------------------
+# Land cover (LULC) class codes  — Chesapeake Bay Program / Conservancy
+#
+# The Chesapeake Conservancy 1m LULC raster uses these integer classes:
+#   1  Tree Canopy over turf grass
+#   2  Tree Canopy over impervious surfaces
+#   3  Low Vegetation / Grass
+#   4  Scrub / Shrub
+#   5  Impervious Roads
+#   6  Impervious Non-Road
+#   7  Bare Soil
+#   8  Wetlands / Floodplain
+#   9  Open Water
+#
+# If your raster uses different class codes, update the lists below.
+# IMPORTANT: If any required list is left empty, the scoring pipeline
+# will fail with a clear error telling you exactly what to fill in.
+# ---------------------------------------------------------------------------
+
+# Surfaces that block tree planting and contribute to heat / runoff
+IMPERVIOUS_LULC_CLASSES = [5, 6]
+
+# Surfaces suitable for planting (lawn, grass, scrub, bare soil)
+PLANTABLE_LULC_CLASSES = [3, 4, 7]
+
+# Surfaces where planting is not feasible (water, wetlands, existing canopy)
+NOT_PLANTABLE_LULC_CLASSES = [8, 9]
+
+# Existing tree canopy classes (used for canopy gap calculation from LULC)
+TREE_CANOPY_LULC_CLASSES = [1, 2]
+
+# Water pixels
+WATER_LULC_CLASSES = [9]
+
+# ---------------------------------------------------------------------------
+# Canopy raster interpretation
+#
+# Set CANOPY_VALUES_ARE_PERCENT = True  if pixel values are 0–100 (percent cover)
+# Set CANOPY_VALUES_ARE_PERCENT = False if pixel values are 0 or 1 (binary)
+# ---------------------------------------------------------------------------
+CANOPY_VALUES_ARE_PERCENT = True
+
+# ---------------------------------------------------------------------------
+# Required datasets — scoring will refuse to run if any of these are missing
+# ---------------------------------------------------------------------------
+REQUIRED_FOR_SCORING = {
+    "county_boundaries": COUNTY_BOUNDARIES_PATH,
+    "canopy_raster":     CANOPY_RASTER_PATH,
+    "landcover_raster":  LANDCOVER_RASTER_PATH,
+    "streams":           RAW_DATA_DIR / "streams" / "streams.geojson",
+    "roads":             RAW_DATA_DIR / "roads" / "roads.geojson",
+    "schools":           RAW_DATA_DIR / "schools" / "schools.geojson",
+    "parks":             RAW_DATA_DIR / "parks" / "parks.geojson",
+}
+
+REQUIRED_FOR_STATEWIDE = {
+    "county_boundaries": REQUIRED_FOR_SCORING["county_boundaries"],
+    "canopy_raster":     REQUIRED_FOR_SCORING["canopy_raster"],
+    "landcover_raster":  REQUIRED_FOR_SCORING["landcover_raster"],
+    "streams":           REQUIRED_FOR_SCORING["streams"],
+}
+
+REQUIRED_VECTORS = {
+    "streams": REQUIRED_FOR_SCORING["streams"],
+    "roads":   REQUIRED_FOR_SCORING["roads"],
+    "schools": REQUIRED_FOR_SCORING["schools"],
+    "parks":   REQUIRED_FOR_SCORING["parks"],
+}
+
+OPTIONAL_DATASETS = {
+    "parcels":        RAW_DATA_DIR / "parcels" / "parcels.geojson",
+    "soils":          RAW_DATA_DIR / "soils" / "ssurgo_soils.geojson",
+    "canopy_catalog": RAW_DATA_DIR / "canopy" / "canopy_catalog.json",
+}
+
+MANUAL_DOWNLOAD_INSTRUCTIONS = {
+    "canopy_raster": (
+        "Download the Maryland 30m canopy cover GeoTIFF from Maryland iMAP:\n"
+        "  https://mdgeodata.md.gov/imap/rest/services/Biota/MD_CanopyCover/ImageServer\n"
+        "Save it to: data/raw/canopy/maryland_canopy.tif\n"
+        "Note: canopy_catalog.json is NOT the raster. The GeoTIFF requires ImageServer\n"
+        "exportImage or manual download from the iMAP portal."
+    ),
+    "landcover_raster": (
+        "Download the Chesapeake Bay Program LULC GeoTIFF:\n"
+        "  https://www.chesapeakeconservancy.org/conservation-innovation-center/high-resolution-data/land-use-data-project/\n"
+        "Save it to: data/raw/landcover/chesapeake_lulc.tif"
+    ),
+    "county_boundaries": (
+        "Download Maryland county boundaries GeoJSON from Maryland iMAP:\n"
+        "  python backend/download_data.py --counties\n"
+        "Save it to: data/raw/maryland_counties/maryland_counties.geojson"
+    ),
+}
+
+# ---------------------------------------------------------------------------
+# Scoring weights
+# ---------------------------------------------------------------------------
+STATEWIDE_WEIGHTS = {
+    "canopy_gap":         0.35,
+    "impervious_surface": 0.30,
+    "heat_proxy":         0.20,
+    "stream_buffer_need": 0.15,
+}
+
+COUNTY_GRID_WEIGHTS = {
+    "canopy_gap":        0.30,
+    "impervious":        0.25,
+    "heat_score":        0.15,
+    "stormwater":        0.15,
+    "community":         0.10,
+    "feasibility":       0.05,
+}
+
+HEAT_PROXY_WEIGHTS = {
+    "impervious": 0.6,
+    "canopy_gap": 0.4,
+}
+
+# Legacy aliases kept for backward compat
+IMPERVIOUS_CLASSES   = IMPERVIOUS_LULC_CLASSES
+TREE_CANOPY_CLASSES  = TREE_CANOPY_LULC_CLASSES
+OPEN_WATER_CLASSES   = WATER_LULC_CLASSES
+
+# ---------------------------------------------------------------------------
+# Tree recommendation distance thresholds (metres)
+# ---------------------------------------------------------------------------
+STREAM_BUFFER_NEAR_M  = 100
+ROAD_BUFFER_SIDEWALK_M = 30    # updated: 30m sidewalk zone
+
+# ---------------------------------------------------------------------------
+# Path helpers
+# ---------------------------------------------------------------------------
+
+def safe_county_folder(county_name: str) -> str:
+    """Filesystem-safe folder name. 'Prince George\'s' → 'Prince_Georges'."""
+    return (
+        county_name.strip()
+        .replace("'", "")
+        .replace(".", "")
+        .replace(" ", "_")
+        .replace("-", "_")
+        .replace("/", "_")
+    )
+
+
+def get_county_raw_dir(county_name: str) -> Path:
+    return COUNTY_RAW_DIR / safe_county_folder(county_name)
+
+
+def get_county_raw_path(county_name: str, layer_key: str) -> Path:
+    filename = COUNTY_LAYER_FILENAMES.get(layer_key)
+    if filename is None:
+        raise ValueError(
+            f"Unknown layer key '{layer_key}'. "
+            f"Valid keys: {list(COUNTY_LAYER_FILENAMES.keys())}"
+        )
+    return get_county_raw_dir(county_name) / filename
+
+
+# ---------------------------------------------------------------------------
+# LULC class-code validation
+# ---------------------------------------------------------------------------
+
+def ensure_lulc_classes_configured(required_list_names: list) -> None:
+    """Exit with a clear error if any LULC class list is empty.
+
+    Parameters
+    ----------
+    required_list_names : list of config variable names to check,
+        e.g. ["IMPERVIOUS_LULC_CLASSES", "PLANTABLE_LULC_CLASSES"]
+    """
+    _lulc_map = {
+        "IMPERVIOUS_LULC_CLASSES":     IMPERVIOUS_LULC_CLASSES,
+        "PLANTABLE_LULC_CLASSES":      PLANTABLE_LULC_CLASSES,
+        "NOT_PLANTABLE_LULC_CLASSES":  NOT_PLANTABLE_LULC_CLASSES,
+        "TREE_CANOPY_LULC_CLASSES":    TREE_CANOPY_LULC_CLASSES,
+        "WATER_LULC_CLASSES":          WATER_LULC_CLASSES,
+    }
+    empty = [name for name in required_list_names if not _lulc_map.get(name, [])]
+    if empty:
+        print(
+            "\nLand cover class codes are not configured.\n"
+            "\nOpen backend/src/config.py and update:\n"
+            + "\n".join(f"  - {n}" for n in empty)
+            + "\n\nUse the Chesapeake Bay LULC documentation to fill in the correct class codes.\n"
+            "Reference values are in the comments above each list in config.py.\n",
+            file=sys.stderr,
+        )
+        sys.exit(1)

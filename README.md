@@ -81,24 +81,36 @@ data/raw/landcover/chesapeake_lulc.tif
 Source: Chesapeake Conservancy High Resolution Land Use Data  
 URL: https://www.chesapeakeconservancy.org/conservation-innovation-center/high-resolution-data/land-use-data-project/
 
-### 4. Validate your data
+### 4. Check project status and validate
 
-Check API-downloaded files:
+Check overall status (what's ready, what's missing):
 
 ```bash
-python backend/validate_data.py --api-cache
+python backend/project_status.py
 ```
 
-Check everything needed to run scoring:
+Quick validation (directories + configuration):
 
 ```bash
-python backend/validate_data.py --full
+python backend/validate_data.py --quick
 ```
 
-Check optional datasets too:
+Full validation (all files needed for scoring):
 
 ```bash
-python backend/validate_data.py --optional
+python backend/validate_data.py --scoring
+```
+
+Check frontend outputs are synced:
+
+```bash
+python backend/validate_data.py --frontend
+```
+
+Deep validation (open each file and check structure):
+
+```bash
+python backend/validate_data.py --deep
 ```
 
 ### 5. Run the statewide pipeline
@@ -113,20 +125,28 @@ python backend/run_statewide_pipeline.py
 Output:
 - `data/processed/statewide/county_summary.geojson`
 - `data/processed/statewide/county_summary.csv`
+- `data/processed/statewide/top_counties.csv`
+- `data/processed/statewide/metadata.json`
+- `data/processed/statewide/summary.json`
 
 ### 6. Run a county pipeline
 
-Scores a 200m grid of planting candidates for a specific county.
+Scores a 250m grid of planting candidates for a specific county.
 
 ```bash
 python backend/run_county_pipeline.py Frederick
 python backend/run_county_pipeline.py "Prince George's"
+python backend/run_county_pipeline.py Frederick --grid-size 250 --top-n 100
+python backend/run_county_pipeline.py Frederick --min-score 60
+python backend/run_county_pipeline.py Frederick --force   # overwrite existing outputs
 ```
 
 Output:
 - `data/processed/counties/Frederick/candidate_grid.geojson`
 - `data/processed/counties/Frederick/scored_sites.geojson`
 - `data/processed/counties/Frederick/top_sites.csv`
+- `data/processed/counties/Frederick/metadata.json`
+- `data/processed/counties/Frederick/summary.json`
 
 ---
 
@@ -180,7 +200,7 @@ Validate county data:
 
 ```bash
 python backend/validate_data.py --county Frederick
-python backend/validate_data.py --county Frederick --optional
+python backend/validate_data.py --county Frederick --deep
 ```
 
 ### County data output location
@@ -245,7 +265,7 @@ Tree Need Score =
 Heat Proxy = 0.6 × Impervious + 0.4 × Canopy Gap
 ```
 
-### County Grid (200m cells)
+### County Grid (250m cells)
 
 ```
 Tree Priority Score =
@@ -261,21 +281,45 @@ See `docs/methodology.md` for full details.
 
 ---
 
-## Limitations
+## Known Limitations
 
-- Canopy raster must be downloaded manually (no automated raster export yet).
-- LULC raster must be downloaded manually.
-- Parcel and soil data are large and optional.
-- Fine-scale gaps may be missed at 30m canopy resolution.
-- Private vs. public land ownership is not yet distinguished.
+**Data resolution and coverage**
+- Canopy raster is at 30m resolution — fine-grained gaps (e.g., a single backyard) may
+  not be detected.
+- Chesapeake Bay LULC is the best open-access land cover available for the region, but
+  it is not real-time; conditions may have changed since the last update year.
+
+**What is not modeled**
+- Private vs. public land ownership is not distinguished. A high-scoring cell may be on
+  private property that is inaccessible for planting.
+- Existing tree planting commitments or scheduled removals are not factored in.
+- Climate projections are not used; scores reflect current conditions only.
+
+**Raster downloads are manual**
+- The canopy cover GeoTIFF (`maryland_canopy.tif`) and LULC raster
+  (`chesapeake_lulc.tif`) cannot be downloaded via the automated API script — they must
+  be downloaded by hand from the respective portals. See `docs/datasets.md`.
+
+**Optional data improves results**
+- SSURGO soils data is optional but improves tree species recommendations. Without it,
+  recommendations fall back to a simpler rule set.
+- Parcel data is optional and not yet incorporated into scoring.
+
+**Model is intentionally simple**
+- The scoring model is transparent and reproducible, not a machine learning black box.
+  It is a decision-support tool to help prioritize outreach and planning — not a
+  definitive prescription for where every tree must be planted.
 
 ---
 
 ## Future Improvements
 
-- Automated canopy raster export via ImageServer `exportImage`
-- County-bounded parcel and soil downloads (avoid full-state download)
-- Equity layer (EJ Screen / HOLC redlining)
-- Canopy change detection (multi-year)
-- Tree canopy goal targets (e.g. 40% canopy cover)
-- Export PDF planting plans
+- Automated canopy raster export via ImageServer `exportImage` (eliminating the manual
+  download step)
+- Equity and environmental justice layer (EPA EJScreen, HOLC redlining maps)
+- Canopy change detection — compare two years' rasters to identify loss/gain zones
+- Tree canopy goal targets — highlight areas below a local canopy cover goal (e.g. 40%)
+- Ownership filtering — mask out parcels by owner type (public, institutional, private)
+- Exportable planting plans as PDF or shapefile for field crews
+- Multi-county batch processing for organizations operating across county lines
+- Time-series view for displaying when counties were last run vs. raster vintage

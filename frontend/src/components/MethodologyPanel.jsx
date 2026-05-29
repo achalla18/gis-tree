@@ -62,7 +62,7 @@ Heat Proxy Score =
       <section>
         <h3>County Grid Scoring</h3>
         <p>
-          Each 200m × 200m grid cell receives a Tree Priority Score (0–100):
+          Each 250m × 250m grid cell receives a Tree Priority Score (0–100):
         </p>
         <pre>{`Tree Priority Score =
   0.30 × Canopy Gap Score

@@ -71,6 +71,23 @@ function MetaSection({ title, metadata, summary, scope }) {
         <p className="data-status-detail">Grid size: {m.grid_size_meters}m × {m.grid_size_meters}m</p>
       )}
 
+      {scope === "county" && m?.input_files && (
+        <div className="data-status-raster-info">
+          {m.input_files.canopy && (
+            <p className="data-status-detail">
+              <span className="data-status-raster-label">Canopy:</span>{" "}
+              {m.input_files.canopy.split(/[/\\]/).pop()}
+            </p>
+          )}
+          {m.input_files.landcover && (
+            <p className="data-status-detail">
+              <span className="data-status-raster-label">Landcover:</span>{" "}
+              {m.input_files.landcover.split(/[/\\]/).pop()}
+            </p>
+          )}
+        </div>
+      )}
+
       {s && scope === "statewide" && (
         <div className="data-status-stats">
           <span>{s.total_counties} counties</span>

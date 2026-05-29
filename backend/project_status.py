@@ -28,6 +28,8 @@ from backend.src.config import (
     IMPERVIOUS_LULC_CLASSES,
     PLANTABLE_LULC_CLASSES,
     TREE_CANOPY_LULC_CLASSES,
+    get_county_canopy_path,
+    get_county_landcover_path,
 )
 
 
@@ -68,7 +70,19 @@ def main() -> None:
     print(_row("Soils",               OPTIONAL_DATASETS["soils"],   optional=True))
 
     # ------------------------------------------------------------------ #
-    # 2. County-specific raw data (if any downloaded)
+    # 2. Rasters
+    # ------------------------------------------------------------------ #
+    _section("Rasters:")
+    print(_row("Statewide canopy raster",    CANOPY_RASTER_PATH))
+    print(_row("Statewide landcover raster", LANDCOVER_RASTER_PATH))
+    canopy_catalog = OPTIONAL_DATASETS.get("canopy_catalog", RAW_DATA_DIR / "canopy" / "canopy_catalog.json")
+    print(_row("Canopy ImageServer catalog", canopy_catalog, optional=True))
+
+    lulc_ok = bool(IMPERVIOUS_LULC_CLASSES and PLANTABLE_LULC_CLASSES and TREE_CANOPY_LULC_CLASSES)
+    print(f"  {'[✓]' if lulc_ok else '[ ]'} LULC class codes configured{'  ← NOT CONFIGURED' if not lulc_ok else ''}")
+
+    # ------------------------------------------------------------------ #
+    # 3. County-specific raw data (if any downloaded)
     # ------------------------------------------------------------------ #
     county_raw_dir = RAW_DATA_DIR / "counties"
     if county_raw_dir.exists():
@@ -76,12 +90,14 @@ def main() -> None:
         if county_folders:
             _section("County raw data cache:")
             for cf in sorted(county_folders):
-                files = list(cf.glob("*.geojson"))
-                icon  = "[✓]" if files else "[ ]"
-                print(f"  {icon} {cf.name}  ({len(files)} file(s))")
+                geojson_files = list(cf.glob("*.geojson"))
+                raster_files  = list(cf.glob("*.tif"))
+                icon  = "[✓]" if geojson_files or raster_files else "[ ]"
+                raster_note = f" + {len(raster_files)} raster(s)" if raster_files else ""
+                print(f"  {icon} {cf.name}  ({len(geojson_files)} vector(s){raster_note})")
 
     # ------------------------------------------------------------------ #
-    # 3. Processed outputs
+    # 4. Processed outputs
     # ------------------------------------------------------------------ #
     _section("Processed outputs:")
     statewide_geojson = STATEWIDE_PROCESSED_DIR / "county_summary.geojson"
@@ -102,7 +118,7 @@ def main() -> None:
         print("  [ ] No county outputs yet")
 
     # ------------------------------------------------------------------ #
-    # 4. Frontend sync
+    # 5. Frontend sync
     # ------------------------------------------------------------------ #
     _section("Frontend sync:")
     fe_statewide = FRONTEND_PROCESSED_DIR / "statewide" / "county_summary.geojson"
@@ -119,19 +135,16 @@ def main() -> None:
         print("  [ ] No county data synced to frontend")
 
     # ------------------------------------------------------------------ #
-    # 5. Configuration
+    # 6. Configuration
     # ------------------------------------------------------------------ #
     _section("Configuration:")
-    lulc_ok = bool(IMPERVIOUS_LULC_CLASSES and PLANTABLE_LULC_CLASSES and TREE_CANOPY_LULC_CLASSES)
-    print(f"  {'[✓]' if lulc_ok else '[ ]'} LULC class codes configured in config.py")
-
     frontend_pkg = Path(__file__).resolve().parents[1] / "frontend" / "package.json"
     node_modules = Path(__file__).resolve().parents[1] / "frontend" / "node_modules"
     print(f"  {'[✓]' if frontend_pkg.exists() else '[ ]'} frontend/package.json")
     print(f"  {'[✓]' if node_modules.exists() else '[ ]'} frontend/node_modules installed")
 
     # ------------------------------------------------------------------ #
-    # 6. Suggested next steps
+    # 7. Suggested next steps
     # ------------------------------------------------------------------ #
     print("\nSuggested next steps:")
     steps = []
@@ -139,23 +152,34 @@ def main() -> None:
     missing_vectors = not all(
         _ok(REQUIRED_FOR_SCORING[k]) for k in ("streams", "roads", "schools", "parks")
     )
-    if missing_vectors:
-        steps.append("  python backend/download_data.py --vectors")
     if not _ok(COUNTY_BOUNDARIES_PATH):
         steps.append("  python backend/download_data.py --counties")
+    if missing_vectors:
+        steps.append("  python backend/download_data.py --vectors")
+    if not _ok(canopy_catalog):
+        steps.append("  python backend/download_data.py --canopy-catalog")
+
+    # Canopy raster: county-specific or statewide
     if not _ok(CANOPY_RASTER_PATH):
-        steps.append("  (manual) Download canopy raster → data/raw/canopy/maryland_canopy.tif")
-        steps.append("           See docs/datasets.md for instructions")
+        steps.append("  python backend/download_data.py --county Frederick --canopy-raster --pixel-size 30")
+        steps.append("  (or manually place statewide GeoTIFF at data/raw/canopy/maryland_canopy.tif)")
     if not _ok(LANDCOVER_RASTER_PATH):
         steps.append("  (manual) Download LULC raster → data/raw/landcover/chesapeake_lulc.tif")
-    if not lulc_ok:
+        steps.append("  (see docs/datasets.md for Chesapeake Conservancy download link)")
+
+    if _ok(LANDCOVER_RASTER_PATH) and not lulc_ok:
+        steps.append("  python backend/inspect_rasters.py --landcover")
         steps.append("  Edit backend/src/config.py — fill in LULC class code lists")
+
     if _ok(CANOPY_RASTER_PATH) and _ok(LANDCOVER_RASTER_PATH):
         steps.append("  python backend/validate_data.py --scoring")
+
     if not _ok(statewide_geojson):
         steps.append("  python backend/run_statewide_pipeline.py")
+
     if _ok(statewide_geojson) and not list(COUNTIES_PROCESSED_DIR.glob("*/scored_sites.geojson") if COUNTIES_PROCESSED_DIR.exists() else []):
         steps.append("  python backend/run_county_pipeline.py Frederick --grid-size 250")
+
     if not node_modules.exists():
         steps.append("  cd frontend && npm install")
     steps.append("  cd frontend && npm run dev")

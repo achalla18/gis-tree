@@ -34,11 +34,10 @@ from backend.src.config import (
     COUNTIES_PROCESSED_DIR,
     COUNTY_GRID_SIZE_METERS,
     COUNTY_GRID_WEIGHTS,
-    CANOPY_RASTER_PATH,
-    LANDCOVER_RASTER_PATH,
-    MANUAL_DOWNLOAD_INSTRUCTIONS,
     REQUIRED_FOR_SCORING,
     safe_county_folder,
+    get_county_canopy_path,
+    get_county_landcover_path,
 )
 from backend.src.utils import print_section
 from backend.src.county_utils import find_county
@@ -50,6 +49,8 @@ from backend.src.load_data import (
     load_parks,
     load_parcels,
     load_soils,
+    resolve_canopy_raster_path,
+    resolve_landcover_raster_path,
 )
 from backend.src.create_grid import create_county_grid
 from backend.src.county_scoring import score_county_grid
@@ -61,23 +62,15 @@ from backend.src.logger import get_logger
 log = get_logger("county_pipeline")
 
 
-def _check_rasters() -> None:
-    missing = {
-        k: v for k, v in REQUIRED_FOR_SCORING.items()
-        if k in ("canopy_raster", "landcover_raster") and not v.exists()
-    }
-    if not missing:
-        return
-    lines = ["\nMissing required rasters for county pipeline:\n"]
-    for k, p in missing.items():
-        lines.append(f"  [{k}]  Expected: {p}")
-        instr = MANUAL_DOWNLOAD_INSTRUCTIONS.get(k, "")
-        if instr:
-            for line in instr.strip().splitlines():
-                lines.append(f"    {line}")
-        lines.append("")
-    print("\n".join(lines), file=sys.stderr)
-    sys.exit(1)
+def _check_rasters(county_name: str) -> tuple:
+    """Resolve and return (canopy_path, landcover_path) for the county.
+
+    Prefers county-specific rasters, then falls back to statewide.
+    Exits clearly if neither is available for a given raster type.
+    """
+    canopy_path   = resolve_canopy_raster_path(county_name)
+    landcover_path = resolve_landcover_raster_path(county_name)
+    return canopy_path, landcover_path
 
 
 def _build_county_summary(scored, county_name: str, grid_size: int) -> dict:
@@ -152,7 +145,8 @@ def main() -> None:
         )
         sys.exit(1)
 
-    _check_rasters()
+    print("\nStep 0/4  Resolving raster inputs …")
+    canopy_path, landcover_path = _check_rasters(county_name)
 
     # Check if outputs already exist
     safe = safe_county_folder(county_name)
@@ -208,8 +202,8 @@ def main() -> None:
     t0 = time.time()
     scored = score_county_grid(
         grid,
-        canopy_path=CANOPY_RASTER_PATH,
-        landcover_path=LANDCOVER_RASTER_PATH,
+        canopy_path=canopy_path,
+        landcover_path=landcover_path,
         streams=streams,
         roads=roads,
         schools=schools,
@@ -236,8 +230,8 @@ def main() -> None:
         "grid_size_meters": grid_size,
         "input_files": {
             "county_boundaries": str(COUNTY_BOUNDARIES_PATH),
-            "canopy":      str(CANOPY_RASTER_PATH),
-            "landcover":   str(LANDCOVER_RASTER_PATH),
+            "canopy":      str(canopy_path),
+            "landcover":   str(landcover_path),
             "streams":     str(REQUIRED_FOR_SCORING["streams"]),
             "roads":       str(REQUIRED_FOR_SCORING["roads"]),
             "schools":     str(REQUIRED_FOR_SCORING["schools"]),

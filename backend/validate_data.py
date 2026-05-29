@@ -24,10 +24,14 @@ from backend.src.config import (
     MANUAL_DOWNLOAD_INSTRUCTIONS,
     RAW_DATA_DIR,
     COUNTY_BOUNDARIES_PATH,
+    CANOPY_RASTER_PATH,
+    LANDCOVER_RASTER_PATH,
     STATEWIDE_PROCESSED_DIR,
     COUNTIES_PROCESSED_DIR,
     FRONTEND_PROCESSED_DIR,
     get_county_raw_path,
+    get_county_canopy_path,
+    get_county_landcover_path,
     LARGE_COUNTY_LAYERS,
     COUNTY_DOWNLOADABLE_LAYERS,
 )
@@ -274,6 +278,109 @@ def check_county(county_name: str, check_optional_layers: bool = False) -> bool:
     return ok
 
 
+def check_rasters(county_name: str = None, deep: bool = False) -> bool:
+    """Check canopy and landcover raster availability.
+
+    For county checks: county-specific raster is valid even if statewide is missing.
+    """
+    print_section("Raster check")
+    ok = True
+
+    print("\nStatewide rasters:")
+    canopy_sw_ok   = _check("Statewide canopy",   CANOPY_RASTER_PATH,   required=False)
+    landcover_sw_ok = _check("Statewide landcover", LANDCOVER_RASTER_PATH, required=False)
+
+    if canopy_sw_ok and deep:
+        _try_open_raster(CANOPY_RASTER_PATH)
+    if landcover_sw_ok and deep:
+        _try_open_raster(LANDCOVER_RASTER_PATH)
+
+    if county_name:
+        print(f"\nCounty-specific rasters ({county_name}):")
+        county_canopy    = get_county_canopy_path(county_name)
+        county_landcover = get_county_landcover_path(county_name)
+
+        canopy_cty_ok   = _check(f"{county_name} canopy",   county_canopy,   required=False)
+        landcover_cty_ok = _check(f"{county_name} landcover", county_landcover, required=False)
+
+        if canopy_cty_ok and deep:
+            _try_open_raster(county_canopy)
+        if landcover_cty_ok and deep:
+            _try_open_raster(county_landcover)
+
+        # For county scoring, at least one canopy and one landcover must exist
+        canopy_avail   = canopy_cty_ok or canopy_sw_ok
+        landcover_avail = landcover_cty_ok or landcover_sw_ok
+
+        print()
+        if not canopy_avail:
+            print(
+                f"  [MISSING]  No canopy raster available for '{county_name}'.\n"
+                f"  Fix A: python backend/download_data.py --county \"{county_name}\" --canopy-raster --pixel-size 30\n"
+                f"  Fix B: python backend/preprocess_rasters.py --county \"{county_name}\" --clip-canopy"
+            )
+            ok = False
+        else:
+            src = county_canopy if canopy_cty_ok else CANOPY_RASTER_PATH
+            print(f"  [OK]  Canopy available for county scoring: {src.name}")
+
+        if not landcover_avail:
+            print(
+                f"  [MISSING]  No landcover raster available for '{county_name}'.\n"
+                f"  Fix: python backend/preprocess_rasters.py --county \"{county_name}\" --clip-landcover"
+            )
+            ok = False
+        else:
+            src = county_landcover if landcover_cty_ok else LANDCOVER_RASTER_PATH
+            print(f"  [OK]  Landcover available for county scoring: {src.name}")
+
+        # Check county overlap
+        if canopy_avail:
+            src_path = county_canopy if canopy_cty_ok else CANOPY_RASTER_PATH
+            print(f"\n  Tip: run  python backend/inspect_rasters.py --county \"{county_name}\"")
+            print( "       to verify overlap and review LULC class codes.")
+    else:
+        # Statewide check — both required
+        if not canopy_sw_ok:
+            print(
+                "\n  [MISSING] Statewide canopy required for statewide pipeline.\n"
+                "  Fix: download manually — see docs/datasets.md"
+            )
+            ok = False
+        if not landcover_sw_ok:
+            print(
+                "\n  [MISSING] Statewide landcover required for statewide pipeline.\n"
+                "  Fix: download manually — see docs/datasets.md"
+            )
+            ok = False
+
+    print("\nLULC class configuration:")
+    from backend.src.config import (
+        IMPERVIOUS_LULC_CLASSES, PLANTABLE_LULC_CLASSES,
+        TREE_CANOPY_LULC_CLASSES, WATER_LULC_CLASSES,
+    )
+    lulc_ok = bool(IMPERVIOUS_LULC_CLASSES and PLANTABLE_LULC_CLASSES and TREE_CANOPY_LULC_CLASSES)
+    icon = "[OK]" if lulc_ok else "[EMPTY]"
+    print(f"  {icon}  LULC class codes configured in config.py")
+    if not lulc_ok:
+        print(
+            "\n  Land cover class codes are not configured.\n"
+            "\n  Run:\n"
+            "    python backend/inspect_rasters.py --landcover\n"
+            "\n  Then update backend/src/config.py:\n"
+            "    IMPERVIOUS_LULC_CLASSES = [...]\n"
+            "    PLANTABLE_LULC_CLASSES = [...]\n"
+            "    NOT_PLANTABLE_LULC_CLASSES = [...]\n"
+            "    TREE_CANOPY_LULC_CLASSES = [...]\n"
+            "    WATER_LULC_CLASSES = [...]\n"
+            "\n  These class codes depend on the exact Chesapeake Bay LULC raster version.\n"
+            "  Do not guess. Inspect raster values and use dataset documentation."
+        )
+        ok = False
+
+    return ok
+
+
 def check_frontend() -> bool:
     """Check that frontend processed files and package setup are in order."""
     print_section("Frontend check")
@@ -327,6 +434,7 @@ def main() -> None:
     parser.add_argument("--quick",    action="store_true", help="Check folder structure and key config.")
     parser.add_argument("--api-cache", action="store_true", help="Check statewide API-downloaded vector files.")
     parser.add_argument("--scoring",  action="store_true", help="Check all scoring inputs + LULC config.")
+    parser.add_argument("--rasters",  action="store_true", help="Check raster availability and LULC config.")
     parser.add_argument("--frontend", action="store_true", help="Check frontend files and npm setup.")
     parser.add_argument("--optional", action="store_true", help="Also check optional datasets.")
     parser.add_argument("--county",   type=str, metavar="NAME", help="Check county-specific data.")
@@ -334,7 +442,7 @@ def main() -> None:
 
     args = parser.parse_args()
 
-    if not any([args.quick, args.api_cache, args.scoring, args.frontend, args.optional, args.county]):
+    if not any([args.quick, args.api_cache, args.scoring, args.rasters, args.frontend, args.optional, args.county]):
         parser.print_help()
         sys.exit(0)
 
@@ -354,6 +462,11 @@ def main() -> None:
         if not check_lulc_config():
             all_ok = False
 
+    if args.rasters:
+        county_name = args.county if args.county else None
+        if not check_rasters(county_name=county_name, deep=args.deep):
+            all_ok = False
+
     if args.optional and not args.county:
         check_optional()
 
@@ -364,6 +477,9 @@ def main() -> None:
     if args.county:
         if not check_county(args.county, check_optional_layers=args.optional):
             all_ok = False
+        if not args.rasters:
+            # Always include a brief raster check when validating a specific county
+            check_rasters(county_name=args.county, deep=args.deep)
 
     if not all_ok:
         print(

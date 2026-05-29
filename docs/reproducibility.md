@@ -72,10 +72,32 @@ with a timestamp.
 
 ---
 
-## Step 3 — Download the canopy raster (manual)
+## Step 3 — Get the canopy raster
 
-The Maryland 30m canopy cover raster cannot be downloaded via the REST API
-and must be retrieved manually.
+There are three ways to get the canopy raster. Use whichever works for you.
+
+**Option A — Export county canopy via API (recommended if working county-by-county)**
+
+If you have county boundaries downloaded, export the raster directly:
+
+```bash
+python backend/download_data.py --county Frederick --canopy-raster --pixel-size 30
+```
+
+Output: `data/raw/counties/Frederick/canopy.tif`
+
+If the export fails, the script prints a clear message describing the
+alternative manual paths.
+
+**Option B — Clip a statewide raster to county**
+
+If you have the statewide raster, clip it:
+
+```bash
+python backend/preprocess_rasters.py --county Frederick --clip-canopy
+```
+
+**Option C — Manual download**
 
 **Source:** Maryland iMAP — MD_CanopyCover ImageServer  
 **Portal:** https://mdgeodata.md.gov/imap/
@@ -88,9 +110,11 @@ and must be retrieved manually.
 data/raw/canopy/maryland_canopy.tif
 ```
 
-The file should be a single-band raster where pixel values represent
-percent canopy cover (0–100) or a classified canopy/no-canopy raster.
-See `docs/datasets.md` for the exact expected format.
+Inspect the raster after getting it:
+
+```bash
+python backend/inspect_rasters.py --canopy
+```
 
 ---
 
@@ -126,30 +150,28 @@ Expected class codes:
 
 ---
 
-## Step 5 — Validate inputs
+## Step 5 — Inspect rasters and validate inputs
 
-Quick check (directories and config only):
+Inspect canopy and landcover rasters (shows CRS, bounds, pixel size, value range):
 
 ```bash
-python backend/validate_data.py --quick
+python backend/inspect_rasters.py --canopy
+python backend/inspect_rasters.py --landcover
+python backend/inspect_rasters.py --county Frederick
 ```
 
-Full check (all files needed for scoring):
+The landcover inspection shows unique class values and compares them to the
+configured `LULC_*_CLASSES` lists in `backend/src/config.py`. Update the
+config if the values don't match.
+
+Validate inputs:
 
 ```bash
-python backend/validate_data.py --scoring
-```
-
-Deep check (opens each file and verifies structure):
-
-```bash
-python backend/validate_data.py --deep
-```
-
-Validate a specific county's data:
-
-```bash
-python backend/validate_data.py --county Frederick
+python backend/validate_data.py --quick          # dirs + config
+python backend/validate_data.py --scoring        # all scoring inputs
+python backend/validate_data.py --rasters        # raster availability + LULC config
+python backend/validate_data.py --county Frederick --rasters   # county rasters
+python backend/validate_data.py --deep           # open each file (slow but thorough)
 ```
 
 The validator prints a grouped checklist and exits with a non-zero code

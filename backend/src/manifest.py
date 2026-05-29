@@ -40,6 +40,45 @@ def load_manifest() -> dict:
         return {}
 
 
+def update_manifest_raster(
+    key: str,
+    output_path: Path,
+    source: str,
+    scope: str = "statewide",
+    county: str = None,
+    extra: dict = None,
+) -> None:
+    """Add or update a raster entry in the manifest.
+
+    Parameters
+    ----------
+    key         : Manifest key, e.g. "Frederick/canopy_raster".
+    output_path : Absolute path where the raster was saved.
+    source      : Human-readable source description.
+    scope       : "statewide" or "county".
+    county      : County name (only for scope="county").
+    extra       : Optional dict of additional fields (pixel_size, crs, bounds …).
+    """
+    DOWNLOAD_MANIFEST_PATH.parent.mkdir(parents=True, exist_ok=True)
+    manifest = load_manifest()
+
+    entry: dict = {
+        "source":      source,
+        "output_path": str(output_path),
+        "created_at":  datetime.now(timezone.utc).isoformat(),
+        "scope":       scope,
+    }
+    if county:
+        entry["county"] = county
+    if extra:
+        entry.update(extra)
+
+    manifest[key] = entry
+    DOWNLOAD_MANIFEST_PATH.write_text(
+        json.dumps(manifest, indent=2, ensure_ascii=False), encoding="utf-8"
+    )
+
+
 def update_manifest(
     key: str,
     url: str,

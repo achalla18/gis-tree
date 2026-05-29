@@ -25,7 +25,11 @@ from .config import (
     ANALYSIS_CRS,
     WEB_CRS,
     REQUIRED_FOR_SCORING,
+    CANOPY_RASTER_PATH,
+    LANDCOVER_RASTER_PATH,
     get_county_raw_path,
+    get_county_canopy_path,
+    get_county_landcover_path,
 )
 from .utils import check_required_files
 
@@ -173,15 +177,90 @@ def load_and_clip_required_layer(
     return clip_layer_to_county(layer, county_gdf)
 
 
+def resolve_canopy_raster_path(county_name: Optional[str] = None) -> Path:
+    """Return the best available canopy raster path for a county.
+
+    Resolution order:
+    1. data/raw/counties/{CountyFolder}/canopy.tif    (county-specific)
+    2. data/raw/canopy/maryland_canopy.tif            (statewide fallback)
+
+    Exits with a clear error if neither exists.
+    """
+    if county_name:
+        county_path = get_county_canopy_path(county_name)
+        if county_path.exists():
+            print(f"  Canopy raster: county-specific ({county_path.name})")
+            return county_path
+        if CANOPY_RASTER_PATH.exists():
+            print(
+                f"  Canopy raster: statewide fallback ({CANOPY_RASTER_PATH.name})\n"
+                f"    Tip: python backend/download_data.py "
+                f"--county \"{county_name}\" --canopy-raster --pixel-size 30"
+            )
+            return CANOPY_RASTER_PATH
+        print(
+            f"\nNo canopy raster found for '{county_name}'.\n"
+            f"  Tried county  : {county_path}\n"
+            f"  Tried statewide: {CANOPY_RASTER_PATH}\n"
+            "\nTo get a canopy raster, choose one of:\n"
+            f"  A) python backend/download_data.py --county \"{county_name}\" --canopy-raster --pixel-size 30\n"
+            f"  B) python backend/preprocess_rasters.py --county \"{county_name}\" --clip-canopy\n"
+            "  C) Manually place a GeoTIFF at the statewide path above.",
+            file=sys.stderr,
+        )
+        sys.exit(1)
+
+    check_required_files({"canopy_raster": CANOPY_RASTER_PATH}, context="resolve_canopy_raster")
+    return CANOPY_RASTER_PATH
+
+
+def resolve_landcover_raster_path(county_name: Optional[str] = None) -> Path:
+    """Return the best available landcover raster path for a county.
+
+    Resolution order:
+    1. data/raw/counties/{CountyFolder}/landcover.tif   (county-specific)
+    2. data/raw/landcover/chesapeake_lulc.tif           (statewide fallback)
+
+    Exits with a clear error if neither exists.
+    """
+    if county_name:
+        county_path = get_county_landcover_path(county_name)
+        if county_path.exists():
+            print(f"  Landcover raster: county-specific ({county_path.name})")
+            return county_path
+        if LANDCOVER_RASTER_PATH.exists():
+            print(
+                f"  Landcover raster: statewide fallback ({LANDCOVER_RASTER_PATH.name})\n"
+                f"    Tip: python backend/preprocess_rasters.py "
+                f"--county \"{county_name}\" --clip-landcover"
+            )
+            return LANDCOVER_RASTER_PATH
+        print(
+            f"\nNo landcover raster found for '{county_name}'.\n"
+            f"  Tried county  : {county_path}\n"
+            f"  Tried statewide: {LANDCOVER_RASTER_PATH}\n"
+            "\nTo get a landcover raster, choose one of:\n"
+            f"  A) python backend/preprocess_rasters.py --county \"{county_name}\" --clip-landcover\n"
+            "  B) Manually download the Chesapeake Bay LULC raster and place it at\n"
+            f"     {LANDCOVER_RASTER_PATH}\n"
+            "  See docs/datasets.md for download instructions.",
+            file=sys.stderr,
+        )
+        sys.exit(1)
+
+    check_required_files({"landcover_raster": LANDCOVER_RASTER_PATH}, context="resolve_landcover_raster")
+    return LANDCOVER_RASTER_PATH
+
+
 def open_canopy_raster() -> rasterio.DatasetReader:
-    """Open the canopy raster and return a rasterio DatasetReader."""
+    """Open the statewide canopy raster and return a rasterio DatasetReader."""
     path = REQUIRED_FOR_SCORING["canopy_raster"]
     check_required_files({"canopy_raster": path}, context="open_canopy_raster")
     return rasterio.open(path)
 
 
 def open_landcover_raster() -> rasterio.DatasetReader:
-    """Open the landcover raster and return a rasterio DatasetReader."""
+    """Open the statewide landcover raster and return a rasterio DatasetReader."""
     path = REQUIRED_FOR_SCORING["landcover_raster"]
     check_required_files({"landcover_raster": path}, context="open_landcover_raster")
     return rasterio.open(path)

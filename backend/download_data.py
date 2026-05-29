@@ -16,6 +16,12 @@ python backend/download_data.py --county Frederick --county-layers --skip-large
 python backend/download_data.py --county Frederick --county-layers
 python backend/download_data.py --county Frederick --large-county-layers
 python backend/download_data.py --county "Prince George's" --large-county-layers
+
+County raster downloads
+-----------------------
+python backend/download_data.py --county Frederick --canopy-raster --pixel-size 30
+python backend/download_data.py --county Frederick --canopy-raster --force
+python backend/download_data.py --county Frederick --landcover-raster
 """
 
 import argparse
@@ -27,10 +33,13 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from backend.src.config import (
     API_ENDPOINTS,
+    CANOPY_IMAGESERVER_URL,
     COUNTY_BOUNDARIES_PATH,
     COUNTY_DOWNLOADABLE_LAYERS,
     LARGE_COUNTY_LAYERS,
     get_county_raw_path,
+    get_county_canopy_path,
+    get_county_landcover_path,
 )
 from backend.src.api_client import (
     download_arcgis_feature_layer,
@@ -39,7 +48,7 @@ from backend.src.api_client import (
     _count_cached,
 )
 from backend.src.county_utils import get_county_envelope_for_arcgis, clip_geojson_to_county
-from backend.src.manifest import update_manifest
+from backend.src.manifest import update_manifest, update_manifest_raster
 from backend.src.utils import print_section
 
 
@@ -220,6 +229,116 @@ def download_county_layers(
 
 
 # ---------------------------------------------------------------------------
+# County raster export / landcover notice
+# ---------------------------------------------------------------------------
+
+def download_canopy_raster_for_county(
+    county_name: str,
+    pixel_size: float = 30.0,
+    force: bool = False,
+) -> None:
+    """Export a county-level canopy raster from the Maryland ImageServer.
+
+    The output is saved to data/raw/counties/{CountyFolder}/canopy.tif.
+    """
+    import rasterio
+    from backend.src.raster_api_client import (
+        export_imageserver_raster,
+        CANOPY_IMAGESERVER_URL as _CANOPY_URL,
+    )
+
+    print_section(f"County canopy raster export: {county_name}")
+    output_path = get_county_canopy_path(county_name)
+
+    if output_path.exists() and not force:
+        print(f"  Already cached: {output_path}  (use --force to re-export)")
+        return
+
+    if not COUNTY_BOUNDARIES_PATH.exists():
+        _check_county_boundaries_exist()
+        return
+
+    # Build bbox in WGS84
+    try:
+        envelope = get_county_envelope_for_arcgis(county_name, wkid=4326)
+    except (ValueError, SystemExit) as exc:
+        print(f"  ERROR getting county geometry: {exc}", file=sys.stderr)
+        return
+
+    bbox = {
+        "xmin": envelope["xmin"],
+        "ymin": envelope["ymin"],
+        "xmax": envelope["xmax"],
+        "ymax": envelope["ymax"],
+    }
+
+    try:
+        export_imageserver_raster(
+            service_url=CANOPY_IMAGESERVER_URL,
+            output_path=output_path,
+            bbox=bbox,
+            bbox_sr=4326,
+            image_sr=26985,
+            pixel_size=pixel_size,
+            export_format="tiff",
+            force=force,
+        )
+    except RuntimeError as exc:
+        print(
+            f"\nCould not export canopy raster from Maryland ImageServer.\n"
+            f"  Error: {exc}\n"
+            "\nYou can manually download or export canopy data and save it here:\n"
+            f"  {output_path}\n"
+            "\nOr save the statewide canopy here and use preprocess_rasters.py:\n"
+            "  data/raw/canopy/maryland_canopy.tif\n"
+            "  python backend/preprocess_rasters.py "
+            f"--county \"{county_name}\" --clip-canopy",
+            file=sys.stderr,
+        )
+        return
+
+    # Update manifest with raster metadata
+    try:
+        with rasterio.open(output_path) as src:
+            b    = src.bounds
+            meta = {
+                "service_url": CANOPY_IMAGESERVER_URL,
+                "pixel_size":  pixel_size,
+                "crs":         str(src.crs),
+                "bounds":      [b.left, b.bottom, b.right, b.top],
+                "width":       src.width,
+                "height":      src.height,
+            }
+    except Exception:
+        meta = {"service_url": CANOPY_IMAGESERVER_URL, "pixel_size": pixel_size}
+
+    update_manifest_raster(
+        key=f"{county_name}/canopy_raster",
+        output_path=output_path,
+        source=f"Maryland Canopy Cover ImageServer exportImage",
+        scope="county",
+        county=county_name,
+        extra=meta,
+    )
+    print(f"\n  Manifest updated for {county_name}/canopy_raster")
+
+
+def print_landcover_raster_notice(county_name: str) -> None:
+    """Print a clear message explaining that LULC auto-download is not implemented."""
+    county_path = get_county_landcover_path(county_name)
+    print(
+        f"\nAutomatic Chesapeake Bay LULC raster download is not implemented yet.\n"
+        "\nManually download or clip the land cover raster and save it here:\n"
+        f"  {county_path}\n"
+        "\nOr save the statewide raster here:\n"
+        "  data/raw/landcover/chesapeake_lulc.tif\n"
+        "\nThen clip it to the county:\n"
+        f"  python backend/preprocess_rasters.py --county \"{county_name}\" --clip-landcover\n"
+        "\nSee docs/datasets.md for the Chesapeake Conservancy download link."
+    )
+
+
+# ---------------------------------------------------------------------------
 # CLI
 # ---------------------------------------------------------------------------
 
@@ -239,6 +358,11 @@ County-bounded examples:
   python backend/download_data.py --county Frederick --county-layers
   python backend/download_data.py --county Frederick --large-county-layers
   python backend/download_data.py --county "Prince George's" --large-county-layers
+
+County raster examples:
+  python backend/download_data.py --county Frederick --canopy-raster --pixel-size 30
+  python backend/download_data.py --county Frederick --canopy-raster --force
+  python backend/download_data.py --county Frederick --landcover-raster
 """,
     )
 
@@ -254,15 +378,23 @@ County-bounded examples:
     parser.add_argument("--include-large", action="store_true",
                         help="Also download large statewide datasets (parcels, soils).")
 
-    # County-bounded flags
+    # County-bounded vector flags
     parser.add_argument("--county", type=str, metavar="NAME",
                         help="County name for county-bounded downloads.")
     parser.add_argument("--county-layers", action="store_true",
-                        help="Download all layers for the selected county.")
+                        help="Download all vector layers for the selected county.")
     parser.add_argument("--large-county-layers", action="store_true",
                         help="Download only large layers (parcels, soils) for the selected county.")
     parser.add_argument("--skip-large", action="store_true",
                         help="With --county-layers, skip parcels and soils.")
+
+    # County raster flags
+    parser.add_argument("--canopy-raster", action="store_true",
+                        help="Export county canopy raster from Maryland ImageServer.")
+    parser.add_argument("--landcover-raster", action="store_true",
+                        help="Show instructions for obtaining the county landcover raster.")
+    parser.add_argument("--pixel-size", type=float, default=30.0, metavar="METRES",
+                        help="Pixel size in metres for raster export (default: 30).")
 
     # Shared flags
     parser.add_argument("--force", action="store_true",
@@ -273,10 +405,11 @@ County-bounded examples:
     args = parser.parse_args()
 
     # --- Determine if anything was requested ---
-    statewide_requested = any([args.vectors, args.canopy_catalog, args.counties, args.all])
-    county_requested = bool(args.county) and any([args.county_layers, args.large_county_layers])
+    statewide_requested  = any([args.vectors, args.canopy_catalog, args.counties, args.all])
+    county_vec_requested = bool(args.county) and any([args.county_layers, args.large_county_layers])
+    county_raster_requested = bool(args.county) and any([args.canopy_raster, args.landcover_raster])
 
-    if not statewide_requested and not county_requested:
+    if not statewide_requested and not county_vec_requested and not county_raster_requested:
         parser.print_help()
         sys.exit(0)
 
@@ -303,9 +436,9 @@ County-bounded examples:
         )
 
     # ----------------------------------------------------------------
-    # County-bounded downloads
+    # County-bounded vector downloads
     # ----------------------------------------------------------------
-    if county_requested:
+    if county_vec_requested:
         if not _check_county_boundaries_exist():
             sys.exit(1)
 
@@ -328,7 +461,25 @@ County-bounded examples:
                 force=args.force, keep_temp=args.keep_temp,
             )
 
-    print("\nDone. Run  python backend/validate_data.py --api-cache  to check results.")
+    # ----------------------------------------------------------------
+    # County raster downloads
+    # ----------------------------------------------------------------
+    if county_raster_requested:
+        county = args.county
+
+        if args.canopy_raster:
+            if not _check_county_boundaries_exist():
+                sys.exit(1)
+            download_canopy_raster_for_county(
+                county,
+                pixel_size=args.pixel_size,
+                force=args.force,
+            )
+
+        if args.landcover_raster:
+            print_landcover_raster_notice(county)
+
+    print("\nDone. Run  python backend/project_status.py  to check overall status.")
 
 
 if __name__ == "__main__":

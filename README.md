@@ -56,30 +56,37 @@ To re-download already-cached files:
 python backend/download_data.py --all --force
 ```
 
-### 3. Download manual rasters
+### 3. Get rasters
 
-Two datasets cannot be downloaded automatically via the API and must be
-downloaded manually:
+**Canopy raster** — three options (pick one):
 
-**Maryland 30m canopy cover raster:**
+```bash
+# Option A: Export county canopy via ImageServer API
+python backend/download_data.py --county Frederick --canopy-raster --pixel-size 30
+
+# Option B: Clip statewide raster to county (if you downloaded it manually)
+python backend/preprocess_rasters.py --county Frederick --clip-canopy
+
+# Option C: Place statewide GeoTIFF manually
+# data/raw/canopy/maryland_canopy.tif
+# URL: https://mdgeodata.md.gov/imap/rest/services/Biota/MD_CanopyCover/ImageServer
 ```
-data/raw/canopy/maryland_canopy.tif
-```
-Source: Maryland iMAP — MD_CanopyCover ImageServer  
-URL: https://mdgeodata.md.gov/imap/rest/services/Biota/MD_CanopyCover/ImageServer
 
-> **Important:** The `canopy_catalog.json` downloaded by `--canopy-catalog` is
-> **catalog metadata only** — it lists dataset names and spatial reference info.
-> It is NOT the raster. The actual 30m GeoTIFF requires using the ImageServer
-> `exportImage` endpoint or manually downloading it through the Maryland iMAP
-> portal. See `docs/datasets.md` for instructions.
+> **Note:** `canopy_catalog.json` (downloaded by `--canopy-catalog`) is catalog
+> metadata only — it is **not** the raster. The GeoTIFF requires the ImageServer
+> export or a manual download from the iMAP portal.
 
-**Chesapeake Bay Program LULC raster:**
+**Chesapeake Bay LULC raster** — manual download required:
 ```
 data/raw/landcover/chesapeake_lulc.tif
 ```
 Source: Chesapeake Conservancy High Resolution Land Use Data  
 URL: https://www.chesapeakeconservancy.org/conservation-innovation-center/high-resolution-data/land-use-data-project/
+
+Once downloaded, clip to county:
+```bash
+python backend/preprocess_rasters.py --county Frederick --clip-landcover
+```
 
 ### 4. Check project status and validate
 
@@ -113,7 +120,40 @@ Deep validation (open each file and check structure):
 python backend/validate_data.py --deep
 ```
 
-### 5. Run the statewide pipeline
+### 5. Get rasters and inspect them
+
+**Option A — Export county canopy from ImageServer (API):**
+
+```bash
+python backend/download_data.py --county Frederick --canopy-raster --pixel-size 30
+```
+
+**Option B — Clip statewide rasters to county (if you have them locally):**
+
+```bash
+python backend/preprocess_rasters.py --county Frederick --clip-canopy
+python backend/preprocess_rasters.py --county Frederick --clip-landcover
+python backend/preprocess_rasters.py --county Frederick --all
+```
+
+**Inspect rasters** (shows CRS, bounds, pixel size, unique LULC values):
+
+```bash
+python backend/inspect_rasters.py --canopy
+python backend/inspect_rasters.py --landcover
+python backend/inspect_rasters.py --county Frederick
+```
+
+After inspecting, update the LULC class lists in `backend/src/config.py` if needed.
+
+**Validate rasters:**
+
+```bash
+python backend/validate_data.py --rasters
+python backend/validate_data.py --county Frederick --rasters
+```
+
+### 6. Run the statewide pipeline
 
 Scores all 24 Maryland counties. Requires county boundaries, canopy raster,
 landcover raster, and streams.
@@ -129,7 +169,7 @@ Output:
 - `data/processed/statewide/metadata.json`
 - `data/processed/statewide/summary.json`
 
-### 6. Run a county pipeline
+### 7. Run a county pipeline
 
 Scores a 250m grid of planting candidates for a specific county.
 
@@ -221,7 +261,7 @@ clip to the county boundary.
 
 ---
 
-### 7. Run the frontend
+### 8. Run the frontend
 
 ```bash
 cd frontend

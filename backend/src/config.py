@@ -53,8 +53,57 @@ COUNTY_LAYER_FILENAMES = {
     "soils":   "ssurgo_soils.geojson",
 }
 
+# County-specific raster filenames
+COUNTY_RASTER_FILENAMES = {
+    "canopy":    "canopy.tif",
+    "landcover": "landcover.tif",
+}
+
 COUNTY_DOWNLOADABLE_LAYERS = ["streams", "roads", "schools", "parks", "parcels", "soils"]
 LARGE_COUNTY_LAYERS        = ["parcels", "soils"]
+
+# ---------------------------------------------------------------------------
+# Maryland iMAP ArcGIS REST API endpoints
+# ---------------------------------------------------------------------------
+_IMAP_BASE = "https://mdgeodata.md.gov/imap/rest/services"
+
+CANOPY_IMAGESERVER_URL = f"{_IMAP_BASE}/Biota/MD_CanopyCover/ImageServer"
+
+API_ENDPOINTS: dict = {
+    "streams": {
+        "query_url":   f"{_IMAP_BASE}/Hydrology/MD_Waterbodies/FeatureServer/2/query",
+        "output_path": RAW_DATA_DIR / "streams" / "streams.geojson",
+    },
+    "roads": {
+        "query_url":   f"{_IMAP_BASE}/Transportation/MD_RoadCenterlinesComprehensive/MapServer/0/query",
+        "output_path": RAW_DATA_DIR / "roads" / "roads.geojson",
+    },
+    "schools": {
+        "query_url":   f"{_IMAP_BASE}/Education/MD_EducationFacilities/FeatureServer/5/query",
+        "output_path": RAW_DATA_DIR / "schools" / "schools.geojson",
+    },
+    "parks": {
+        "query_url":   f"{_IMAP_BASE}/Environment/MD_ProtectedLands/FeatureServer/5/query",
+        "output_path": RAW_DATA_DIR / "parks" / "parks.geojson",
+    },
+    "parcels": {
+        "query_url":   f"{_IMAP_BASE}/PlanningCadastre/MD_ParcelBoundaries/MapServer/0/query",
+        "output_path": RAW_DATA_DIR / "parcels" / "parcels.geojson",
+    },
+    "soils": {
+        "query_url":   f"{_IMAP_BASE}/Geoscientific/MD_SSURGOSoils/MapServer/0/query",
+        "output_path": RAW_DATA_DIR / "soils" / "ssurgo_soils.geojson",
+    },
+    "county_boundaries": {
+        "query_url":   f"{_IMAP_BASE}/Boundaries/MD_PhysicalBoundaries/FeatureServer/0/query",
+        "output_path": COUNTY_BOUNDARIES_PATH,
+    },
+    "canopy_imageserver": {
+        "service_url": CANOPY_IMAGESERVER_URL,
+        "query_url":   f"{CANOPY_IMAGESERVER_URL}/query",
+        "output_path": RAW_DATA_DIR / "canopy" / "canopy_catalog.json",
+    },
+}
 
 # ---------------------------------------------------------------------------
 # Land cover (LULC) class codes  — Chesapeake Bay Program / Conservancy
@@ -133,16 +182,28 @@ OPTIONAL_DATASETS = {
 
 MANUAL_DOWNLOAD_INSTRUCTIONS = {
     "canopy_raster": (
-        "Download the Maryland 30m canopy cover GeoTIFF from Maryland iMAP:\n"
-        "  https://mdgeodata.md.gov/imap/rest/services/Biota/MD_CanopyCover/ImageServer\n"
-        "Save it to: data/raw/canopy/maryland_canopy.tif\n"
-        "Note: canopy_catalog.json is NOT the raster. The GeoTIFF requires ImageServer\n"
-        "exportImage or manual download from the iMAP portal."
+        "Option A — Export county canopy via API (if county boundaries are downloaded):\n"
+        "  python backend/download_data.py --county Frederick --canopy-raster --pixel-size 30\n"
+        "  Output: data/raw/counties/Frederick/canopy.tif\n"
+        "\n"
+        "Option B — Clip statewide raster to county (if statewide raster already exists):\n"
+        "  python backend/preprocess_rasters.py --county Frederick --clip-canopy\n"
+        "\n"
+        "Option C — Download statewide raster manually:\n"
+        "  URL: https://mdgeodata.md.gov/imap/rest/services/Biota/MD_CanopyCover/ImageServer\n"
+        "  Save to: data/raw/canopy/maryland_canopy.tif\n"
+        "  Note: canopy_catalog.json is NOT the raster. See docs/datasets.md."
     ),
     "landcover_raster": (
-        "Download the Chesapeake Bay Program LULC GeoTIFF:\n"
-        "  https://www.chesapeakeconservancy.org/conservation-innovation-center/high-resolution-data/land-use-data-project/\n"
-        "Save it to: data/raw/landcover/chesapeake_lulc.tif"
+        "Option A — Clip statewide LULC raster to county (if statewide raster exists):\n"
+        "  python backend/preprocess_rasters.py --county Frederick --clip-landcover\n"
+        "\n"
+        "Option B — Download statewide raster manually:\n"
+        "  URL: https://www.chesapeakeconservancy.org/conservation-innovation-center/\n"
+        "        high-resolution-data/land-use-data-project/\n"
+        "  Save to: data/raw/landcover/chesapeake_lulc.tif\n"
+        "\n"
+        "Automatic Chesapeake Bay LULC download via API is not implemented yet."
     ),
     "county_boundaries": (
         "Download Maryland county boundaries GeoJSON from Maryland iMAP:\n"
@@ -214,6 +275,16 @@ def get_county_raw_path(county_name: str, layer_key: str) -> Path:
             f"Valid keys: {list(COUNTY_LAYER_FILENAMES.keys())}"
         )
     return get_county_raw_dir(county_name) / filename
+
+
+def get_county_canopy_path(county_name: str) -> Path:
+    """Return the expected county-specific canopy raster path."""
+    return get_county_raw_dir(county_name) / COUNTY_RASTER_FILENAMES["canopy"]
+
+
+def get_county_landcover_path(county_name: str) -> Path:
+    """Return the expected county-specific landcover raster path."""
+    return get_county_raw_dir(county_name) / COUNTY_RASTER_FILENAMES["landcover"]
 
 
 # ---------------------------------------------------------------------------

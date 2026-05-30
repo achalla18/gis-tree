@@ -1,0 +1,55 @@
+{
+  "streams": {
+    "url": "https://mdgeodata.md.gov/imap/rest/services/Hydrology/MD_Waterbodies/FeatureServer/2/query",
+    "output_path": "C:\\Users\\arjun\\OneDrive\\Desktop\\TreeGIS\\data\\raw\\streams\\streams.geojson",
+    "downloaded_at": "2026-05-29T11:44:00.082873+00:00",
+    "feature_count": 95507,
+    "scope": "statewide"
+  },
+  "roads": {
+    "url": "https://mdgeodata.md.gov/imap/rest/services/Transportation/MD_RoadCenterlinesComprehensive/MapServer/0/query",
+    "output_path": "C:\\Users\\arjun\\OneDrive\\Desktop\\TreeGIS\\data\\raw\\roads\\roads.geojson",
+    "downloaded_at": "2026-05-29T11:46:21.416461+00:00",
+    "feature_count": 143182,
+    "scope": "statewide"
+  },
+  "schools": {
+    "url": "https://mdgeodata.md.gov/imap/rest/services/Education/MD_EducationFacilities/FeatureServer/5/query",
+    "output_path": "C:\\Users\\arjun\\OneDrive\\Desktop\\TreeGIS\\data\\raw\\schools\\schools.geojson",
+    "downloaded_at": "2026-05-29T11:46:22.258125+00:00",
+    "feature_count": 1357,
+    "scope": "statewide"
+  },
+  "parks": {
+    "url": "https://mdgeodata.md.gov/imap/rest/services/Environment/MD_ProtectedLands/FeatureServer/5/query",
+    "output_path": "C:\\Users\\arjun\\OneDrive\\Desktop\\TreeGIS\\data\\raw\\parks\\parks.geojson",
+    "downloaded_at": "2026-05-29T11:47:02.586285+00:00",
+    "feature_count": 19763,
+    "scope": "statewide"
+  },
+  "county_boundaries": {
+    "url": "https://mdgeodata.md.gov/imap/rest/services/Boundaries/MD_PhysicalBoundaries/FeatureServer/0/query",
+    "output_path": "C:\\Users\\arjun\\OneDrive\\Desktop\\TreeGIS\\data\\raw\\maryland_counties\\maryland_counties.geojson",
+    "downloaded_at": "2026-05-29T11:47:43.022101+00:00",
+    "feature_count": 24,
+    "scope": "statewide"
+  },
+  "Frederick/canopy_raster": {
+    "source": "Maryland Canopy Cover ImageServer exportImage",
+    "output_path": "C:\\Users\\arjun\\OneDrive\\Desktop\\TreeGIS\\data\\raw\\counties\\Frederick\\canopy.tif",
+    "created_at": "2026-05-29T12:15:04.858971+00:00",
+    "scope": "county",
+    "county": "Frederick",
+    "service_url": "https://mdgeodata.md.gov/imap/rest/services/Biota/MD_CanopyCover/ImageServer",
+    "pixel_size": 30.0,
+    "crs": "EPSG:26985",
+    "bounds": [
+      341333.71584714606,
+      172714.08955514338,
+      391041.00153156155,
+      228166.13453398645
+    ],
+    "width": 1644,
+    "height": 1834
+  }
+}

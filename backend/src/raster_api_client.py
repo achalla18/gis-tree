@@ -69,16 +69,61 @@ def get_imageserver_metadata(service_url: str) -> dict:
 # raster export helpers
 # ---------------------------------------------------------------------------
 
+def _compute_output_size(
+    bbox: dict,
+    bbox_sr: int,
+    image_sr: int,
+    pixel_size: float,
+    max_width: int = 15000,
+    max_height: int = 4100,
+) -> Tuple[int, int]:
+    """Compute (width, height) in pixels for a desired pixel_size.
+
+    Reprojects the bbox corners into image_sr, measures the extent in
+    image_sr units (metres for EPSG:26985), then divides by pixel_size.
+    Clamps to the service's max image dimensions with a warning.
+    """
+    from pyproj import Transformer
+
+    if bbox_sr == image_sr:
+        x_min, y_min = bbox["xmin"], bbox["ymin"]
+        x_max, y_max = bbox["xmax"], bbox["ymax"]
+    else:
+        t = Transformer.from_crs(
+            f"EPSG:{bbox_sr}", f"EPSG:{image_sr}", always_xy=True
+        )
+        x_min, y_min = t.transform(bbox["xmin"], bbox["ymin"])
+        x_max, y_max = t.transform(bbox["xmax"], bbox["ymax"])
+
+    width  = int(round((x_max - x_min) / pixel_size))
+    height = int(round((y_max - y_min) / pixel_size))
+
+    if width > max_width or height > max_height:
+        print(
+            f"  WARNING: Computed size {width}×{height}px exceeds service max "
+            f"({max_width}×{max_height}). Clamping — effective resolution will "
+            f"be coarser than {pixel_size}m."
+        )
+        width  = min(width,  max_width)
+        height = min(height, max_height)
+
+    return width, height
+
+
 def _build_export_params(
     bbox: dict,
     bbox_sr: int,
     image_sr: int,
-    size: Optional[Tuple[int, int]],
-    pixel_size: Optional[float],
+    size: Tuple[int, int],
     export_format: str,
     no_data: Optional[int],
 ) -> dict:
-    """Build the parameter dict for an exportImage request."""
+    """Build the parameter dict for an exportImage request.
+
+    Always uses the `size` parameter (explicit pixel dimensions) rather
+    than `pixelSize`, because many ImageServer deployments ignore pixelSize
+    and silently return the default 400×400 image.
+    """
     bbox_str = (
         f"{bbox['xmin']},{bbox['ymin']},{bbox['xmax']},{bbox['ymax']}"
     )
@@ -86,13 +131,10 @@ def _build_export_params(
         "bbox":        bbox_str,
         "bboxSR":      bbox_sr,
         "imageSR":     image_sr,
+        "size":        f"{size[0]},{size[1]}",
         "format":      export_format,
         "transparent": "false",
     }
-    if pixel_size is not None:
-        params["pixelSize"] = pixel_size
-    elif size is not None:
-        params["size"] = f"{size[0]},{size[1]}"
     if no_data is not None:
         params["noData"] = no_data
     return params
@@ -196,15 +238,23 @@ def export_imageserver_raster(
     export_url = service_url.rstrip("/") + "/exportImage"
 
     print(f"  Requesting raster export from {export_url}")
-    if pixel_size:
-        print(f"  Pixel size: {pixel_size}m")
     bbox_dbg = (
         f"xmin={bbox['xmin']:.4f}, ymin={bbox['ymin']:.4f}, "
         f"xmax={bbox['xmax']:.4f}, ymax={bbox['ymax']:.4f}"
     )
     print(f"  BBox ({bbox_sr}): {bbox_dbg}")
 
-    params = _build_export_params(bbox, bbox_sr, image_sr, size, pixel_size, export_format, no_data)
+    if size is None:
+        if pixel_size is None:
+            raise ValueError("Either size or pixel_size must be provided.")
+        size = _compute_output_size(bbox, bbox_sr, image_sr, pixel_size)
+
+    print(f"  Export size: {size[0]}×{size[1]}px", end="")
+    if pixel_size:
+        print(f"  (target {pixel_size}m/px)", end="")
+    print()
+
+    params = _build_export_params(bbox, bbox_sr, image_sr, size, export_format, no_data)
 
     try:
         # Attempt 1: f=json to get href, then download from href

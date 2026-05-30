@@ -38,6 +38,10 @@ from backend.src.config import (
     safe_county_folder,
     get_county_canopy_path,
     get_county_landcover_path,
+    COUNTY_RAW_DIR,
+    get_county_raw_path,
+    ANALYSIS_CRS,
+    WEB_CRS,
 )
 from backend.src.utils import print_section
 from backend.src.county_utils import find_county
@@ -56,10 +60,38 @@ from backend.src.create_grid import create_county_grid
 from backend.src.county_scoring import score_county_grid
 from backend.src.recommend_trees import add_tree_recommendations
 from backend.src.quality_checks import check_processed_outputs
-from backend.src.export_results import export_county_results
+from backend.src.export_results import export_county_results, rebuild_county_overview
 from backend.src.logger import get_logger
 
 log = get_logger("county_pipeline")
+
+
+def _cache_county_vectors(county_name: str, county_gdf) -> None:
+    """Clip statewide vectors to county boundary and save as county-specific files.
+
+    Called automatically when county-specific files are missing.
+    After this runs once, subsequent pipeline runs skip the statewide load
+    entirely and are much faster.
+    """
+    import geopandas as gpd
+
+    county_dir = COUNTY_RAW_DIR / safe_county_folder(county_name)
+    county_dir.mkdir(parents=True, exist_ok=True)
+
+    county_poly = county_gdf.to_crs(ANALYSIS_CRS).union_all()
+
+    for layer in ("streams", "roads", "schools", "parks"):
+        out_path = get_county_raw_path(county_name, layer)
+        if out_path.exists():
+            continue
+        statewide_path = REQUIRED_FOR_SCORING.get(layer)
+        if statewide_path is None or not statewide_path.exists():
+            continue
+        print(f"  Caching {layer} for {county_name} (one-time clip from statewide) …")
+        gdf = gpd.read_file(statewide_path).to_crs(ANALYSIS_CRS)
+        clipped = gdf[gdf.intersects(county_poly)].copy().reset_index(drop=True)
+        clipped.to_crs(WEB_CRS).to_file(out_path, driver="GeoJSON")
+        print(f"    Saved {len(clipped):,} {layer} features -> {out_path.name}")
 
 
 def _check_rasters(county_name: str) -> tuple:
@@ -95,12 +127,16 @@ def _build_county_summary(scored, county_name: str, grid_size: int) -> dict:
                 tree_freq[t.strip()] += 1
         top_trees = [t for t, _ in tree_freq.most_common(3)]
 
+    import math
+    mean_s = float(scores.mean()) if len(scores) > 0 else None
+    max_s  = float(scores.max())  if len(scores) > 0 else None
+
     return {
         "county": county_name,
         "grid_size_meters": grid_size,
         "total_cells": int(len(scored)),
-        "mean_score": round(float(scores.mean()), 1),
-        "max_score": round(float(scores.max()), 1),
+        "mean_score": round(mean_s, 1) if mean_s is not None and not math.isnan(mean_s) else None,
+        "max_score":  round(max_s,  1) if max_s  is not None and not math.isnan(max_s)  else None,
         "very_high_priority_cells": count_label("Highest priority"),
         "high_priority_cells": count_label("High priority"),
         "medium_priority_cells": count_label("Moderate priority"),
@@ -171,6 +207,8 @@ def main() -> None:
         sys.exit(1)
 
     print(f"  Matched county: {county_name} ({len(county_gdf)} polygon(s))")
+
+    _cache_county_vectors(county_name, county_gdf)
 
     streams = load_streams(county_name)
     roads   = load_roads(county_name)
@@ -257,6 +295,9 @@ def main() -> None:
         metadata=metadata,
         summary=summary,
     )
+
+    print("\n  Rebuilding county overview map …")
+    rebuild_county_overview()
 
     log.info(f"County pipeline complete for {county_name}")
     print(

@@ -15,7 +15,8 @@ function countyColor(score) {
 }
 
 function countyStyle(feature) {
-  const score = feature.properties?.tree_need_score;
+  const p = feature.properties || {};
+  const score = p.tree_need_score ?? p.mean_score ?? null;
   return {
     fillColor: countyColor(score),
     fillOpacity: 0.7,
@@ -33,18 +34,18 @@ function fmt(val, digits = 1) {
 export default function MarylandOverviewMap({ data, onCountyClick }) {
   function onEachFeature(feature, layer) {
     const p    = feature.properties || {};
-    const name = p.COUNTY_NAME || p.NAME || p.name || p.cntyname || "County";
+    const name = p.COUNTY_NAME || p.COUNTY || p.NAME || p.name || p.cntyname || "County";
+    const score = p.tree_need_score ?? p.mean_score;
+    const hasData = score != null;
 
     const tooltip = [
       `<strong>${name}</strong>`,
-      `Tree Need Score: <strong>${fmt(p.tree_need_score)}</strong>`,
-      p.priority_label ? `Priority: ${p.priority_label}` : "",
-      `Rank: #${p.priority_rank ?? "N/A"}`,
-      `<hr style="margin:4px 0"/>`,
-      `Canopy gap score: ${fmt(p.canopy_gap_score)}`,
-      `Impervious score: ${fmt(p.impervious_score)}`,
-      `Heat proxy score: ${fmt(p.heat_proxy_score)}`,
-      `Stream buffer score: ${fmt(p.stream_buffer_score)}`,
+      hasData
+        ? `Avg Priority Score: <strong>${fmt(score)}</strong>`
+        : `<em>Not yet processed</em>`,
+      hasData && p.max_score      ? `Max score: ${fmt(p.max_score)}` : "",
+      hasData && p.total_cells    ? `Grid cells scored: ${p.total_cells.toLocaleString()}` : "",
+      hasData && p.priority_label ? `Top benefit: ${p.priority_label}` : "",
     ]
       .filter(Boolean)
       .join("<br/>");

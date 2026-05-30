@@ -1,5 +1,5 @@
-import React, { useState, useEffect } from "react";
-import { MapContainer, TileLayer, GeoJSON } from "react-leaflet";
+import React, { useState, useEffect, useMemo, useRef } from "react";
+import { MapContainer, TileLayer, GeoJSON, useMap } from "react-leaflet";
 
 const MD_CENTER = [39.0, -76.7];
 
@@ -9,19 +9,21 @@ function safeName(county) {
 
 function priorityColor(score) {
   if (score == null) return "#cccccc";
-  if (score >= 80) return "#800026";
-  if (score >= 60) return "#e31a1c";
-  if (score >= 40) return "#fd8d3c";
-  return "#fecc5c";
+  if (score === 0)   return "#e0e0e0";   // not plantable (failed gate)
+  if (score >= 85)   return "#800026";   // very high
+  if (score >= 70)   return "#e31a1c";   // high
+  if (score >= 55)   return "#fd8d3c";   // medium
+  if (score >= 40)   return "#feb24c";   // low
+  return "#ffeda0";                      // not recommended
 }
 
 function cellStyle(feature) {
   const score = feature.properties?.tree_priority_score;
   return {
     fillColor: priorityColor(score),
-    fillOpacity: 0.65,
-    color: "#555",
-    weight: 0.5,
+    fillOpacity: 0.72,
+    color: "#444",
+    weight: 0.4,
   };
 }
 
@@ -31,46 +33,137 @@ function fmt(val, digits = 1) {
   return isNaN(n) ? val : n.toFixed(digits);
 }
 
+function fmtDist(val) {
+  if (val == null || val === "") return "N/A";
+  const n = Number(val);
+  if (isNaN(n)) return "N/A";
+  return n >= 1000 ? `${(n / 1000).toFixed(1)} km` : `${Math.round(n)} m`;
+}
+
+const MAX_RENDER_CELLS = 3000;
+
+function MapBoundsUpdater({ bounds }) {
+  const map = useMap();
+  useEffect(() => {
+    if (bounds) {
+      map.fitBounds(bounds, { padding: [20, 20] });
+    }
+  }, [bounds, map]);
+  return null;
+}
+
 export default function CountyDetailMap({ countyName }) {
-  const [data, setData]     = useState(null);
-  const [status, setStatus] = useState("loading");
+  const [allData, setAllData]   = useState(null);
+  const [status, setStatus]     = useState("loading");
+  const [totalCells, setTotal]  = useState(0);
+  const [minScore, setMinScore] = useState(0);
+  const [bounds, setBounds]     = useState(null);
+  const [stats, setStats]       = useState(null);
+  const keyRef = useRef(0);
 
   const safe = safeName(countyName);
   const url  = `/processed/counties/${safe}/scored_sites.geojson`;
 
   useEffect(() => {
     setStatus("loading");
-    setData(null);
+    setAllData(null);
+    setMinScore(0);
+    setBounds(null);
+    setStats(null);
     fetch(url)
       .then((r) => {
         if (!r.ok) throw new Error(`HTTP ${r.status}`);
         return r.json();
       })
-      .then((d) => { setData(d); setStatus("ready"); })
+      .then((d) => {
+        const features = d.features || [];
+        setTotal(features.length);
+
+        const scores = features
+          .map((f) => f.properties?.tree_priority_score)
+          .filter((s) => s != null && !isNaN(Number(s)))
+          .map(Number);
+
+        if (scores.length > 0) {
+          const sorted = [...scores].sort((a, b) => a - b);
+          setStats({
+            min:     sorted[0].toFixed(1),
+            max:     sorted[sorted.length - 1].toFixed(1),
+            mean:    (scores.reduce((a, b) => a + b, 0) / scores.length).toFixed(1),
+            high:    scores.filter((s) => s >= 70).length,
+            highest: scores.filter((s) => s >= 85).length,
+          });
+        }
+
+        setBounds(computeLeafletBounds(d));
+        setAllData(d);
+        setStatus("ready");
+        keyRef.current += 1;
+      })
       .catch(() => setStatus("missing"));
   }, [countyName]);
 
+  const displayData = useMemo(() => {
+    if (!allData) return null;
+    const filtered = allData.features.filter(
+      (f) => (f.properties?.tree_priority_score ?? 0) >= minScore
+    );
+    const sorted = [...filtered].sort(
+      (a, b) =>
+        (b.properties?.tree_priority_score ?? 0) -
+        (a.properties?.tree_priority_score ?? 0)
+    );
+    return { ...allData, features: sorted.slice(0, MAX_RENDER_CELLS) };
+  }, [allData, minScore]);
+
   function onEachFeature(feature, layer) {
     const p = feature.properties || {};
+    const score = fmt(p.tree_priority_score);
+    const label = p.priority_label || "";
+    const labelColor =
+      label === "Very High Priority" ? "#800026" :
+      label === "High Priority"      ? "#c0392b" :
+      label === "Medium Priority"    ? "#e67e00" : "#666";
 
-    const tooltip = [
-      `<strong>Cell ${p.cell_id ?? "?"} — Priority: ${fmt(p.tree_priority_score)}</strong>`,
-      p.priority_label ? `<em>${p.priority_label}</em>` : "",
-      p.main_benefit   ? `Main benefit: ${p.main_benefit}` : "",
-      `<hr style="margin:4px 0"/>`,
-      `Canopy gap:  ${fmt(p.canopy_gap_score)}`,
-      `Impervious:  ${fmt(p.impervious_score)}`,
-      `Heat score:  ${fmt(p.heat_score)}`,
-      `Stormwater:  ${fmt(p.stormwater_score)}`,
-      `Community:   ${fmt(p.community_score)}`,
-      `Feasibility: ${fmt(p.feasibility_score)}`,
-      `<hr style="margin:4px 0"/>`,
-      `Trees: ${p.recommended_trees || "N/A"}`,
+    const rows = [
+      ["Canopy opp.",  fmt(p.canopy_opportunity_score)],
+      ["Heat mitig.",  fmt(p.heat_mitigation_score)],
+      ["Stormwater",   fmt(p.stormwater_benefit_score)],
+      ["Community",    fmt(p.community_benefit_score)],
+      ["Feasibility",  fmt(p.feasibility_score)],
+      ["Long-term",    fmt(p.long_term_success_score)],
     ]
-      .filter(Boolean)
-      .join("<br/>");
+      .map(([k, v]) => `<tr><td style="color:#666;padding:1px 6px 1px 0">${k}</td><td style="text-align:right;padding:1px 0">${v}</td></tr>`)
+      .join("");
 
-    layer.bindTooltip(tooltip, { sticky: true });
+    const stewardLine = p.stewardship_readiness_score != null
+      ? `<div style="margin-top:4px;font-size:11px;color:#555">Stewardship: <strong>${fmt(p.stewardship_readiness_score, 0)}</strong> · Plantable: <strong>${fmt(p.plantable_percent, 0)}%</strong></div>`
+      : "";
+
+    const distLine =
+      p.distance_to_stream_m != null
+        ? `<div style="margin-top:3px;font-size:11px;color:#888">Stream: ${fmtDist(p.distance_to_stream_m)} · Road: ${fmtDist(p.distance_to_road_m)}</div>`
+        : "";
+
+    const html = `
+      <div style="min-width:210px;font-family:system-ui,sans-serif">
+        <div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:2px">
+          <strong style="font-size:13px">Cell #${p.cell_id ?? "?"}</strong>
+          <span style="font-size:18px;font-weight:700;color:${priorityColor(p.tree_priority_score)};text-shadow:0 0 1px rgba(0,0,0,.3)">${score}</span>
+        </div>
+        <div style="font-size:11px;color:${labelColor};margin-bottom:6px;font-weight:600">${label}</div>
+        <table style="font-size:12px;border-collapse:collapse;width:100%">${rows}</table>
+        ${p.main_benefit ? `<div style="margin-top:5px;font-size:11px">Main benefit: <strong>${p.main_benefit}</strong></div>` : ""}
+        ${p.is_recommended ? `<div style="margin-top:4px;font-size:11px;background:#e8f5e9;border-radius:3px;padding:2px 5px;color:#1b5e20;font-weight:600">✓ Recommended planting site</div>` : ""}
+        ${p.recommended_trees ? `<div style="font-size:11px;color:#1b4d1b;margin-top:3px">Trees: ${p.recommended_trees}</div>` : ""}
+        ${stewardLine}
+        ${distLine}
+      </div>
+    `;
+
+    layer.bindTooltip(html, { sticky: true, maxWidth: 260 });
+    layer.on("mouseover", () => layer.setStyle({ weight: 2, fillOpacity: 0.95 }));
+    layer.on("mouseout",  () => layer.setStyle({ weight: 0.4, fillOpacity: 0.72 }));
   }
 
   if (status === "loading") {
@@ -88,19 +181,67 @@ export default function CountyDetailMap({ countyName }) {
     );
   }
 
-  const bounds = data ? computeBounds(data) : null;
+  const shown = displayData?.features?.length ?? 0;
 
   return (
     <div className="map-wrapper">
       <h2 className="map-title">{countyName} County — Planting Priority Sites</h2>
-      <p className="map-subtitle">
-        250m × 250m grid cells scored by canopy gap, impervious surface, heat
-        proxy, stormwater benefit, community proximity, and feasibility.
+      <p className="map-disclaimer">
+        These results identify candidate planting zones for review — not final planting approvals.
+        Success depends on property permission, community support, long-term maintenance, species
+        selection, utility conflicts, and field verification.
       </p>
 
+      {stats && (
+        <div className="county-score-stats">
+          <div className="score-stat">
+            <span className="score-stat-label">Total cells</span>
+            <span className="score-stat-value">{totalCells.toLocaleString()}</span>
+          </div>
+          <div className="score-stat">
+            <span className="score-stat-label">Mean score</span>
+            <span className="score-stat-value">{stats.mean}</span>
+          </div>
+          <div className="score-stat">
+            <span className="score-stat-label">Max score</span>
+            <span className="score-stat-value">{stats.max}</span>
+          </div>
+          <div className="score-stat score-stat-high">
+            <span className="score-stat-label">High priority (≥70)</span>
+            <span className="score-stat-value">{stats.high.toLocaleString()}</span>
+          </div>
+          <div className="score-stat score-stat-highest">
+            <span className="score-stat-label">Very High (≥85)</span>
+            <span className="score-stat-value">{stats.highest.toLocaleString()}</span>
+          </div>
+        </div>
+      )}
+
+      <div className="map-controls">
+        <label className="score-filter-label">
+          Min score filter:
+          <input
+            type="range"
+            min={0}
+            max={90}
+            step={5}
+            value={minScore}
+            onChange={(e) => setMinScore(Number(e.target.value))}
+            className="score-slider"
+          />
+          <span className="score-slider-value">{minScore}</span>
+        </label>
+        <span className="map-showing-count">
+          Showing {shown.toLocaleString()} of {totalCells.toLocaleString()} cells
+          {shown >= MAX_RENDER_CELLS && (
+            <span className="map-cap-note"> (capped at {MAX_RENDER_CELLS.toLocaleString()} for performance)</span>
+          )}
+        </span>
+      </div>
+
       <MapContainer
-        center={bounds ? bounds.center : MD_CENTER}
-        zoom={bounds ? bounds.zoom : 10}
+        center={MD_CENTER}
+        zoom={10}
         className="leaflet-map"
         scrollWheelZoom={true}
       >
@@ -108,10 +249,11 @@ export default function CountyDetailMap({ countyName }) {
           url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
           attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
         />
-        {data && (
+        {bounds && <MapBoundsUpdater bounds={bounds} />}
+        {displayData && (
           <GeoJSON
-            key={countyName}
-            data={data}
+            key={`${countyName}-${minScore}`}
+            data={displayData}
             style={cellStyle}
             onEachFeature={onEachFeature}
           />
@@ -123,7 +265,7 @@ export default function CountyDetailMap({ countyName }) {
   );
 }
 
-function computeBounds(geojson) {
+function computeLeafletBounds(geojson) {
   let minLat = 90, maxLat = -90, minLng = 180, maxLng = -180;
   for (const f of geojson.features || []) {
     const coords = flatCoords(f.geometry);
@@ -134,7 +276,7 @@ function computeBounds(geojson) {
       if (lng > maxLng) maxLng = lng;
     }
   }
-  return { center: [(minLat + maxLat) / 2, (minLng + maxLng) / 2], zoom: 11 };
+  return [[minLat, minLng], [maxLat, maxLng]];
 }
 
 function flatCoords(geometry) {
@@ -149,10 +291,12 @@ function flatCoords(geometry) {
 
 function Legend() {
   const steps = [
-    { label: "80–100 (Highest priority)", color: "#800026" },
-    { label: "60–80",                     color: "#e31a1c" },
-    { label: "40–60",                     color: "#fd8d3c" },
-    { label: "0–40 (Lower priority)",     color: "#fecc5c" },
+    { label: "85–100 · Very High Priority", color: "#800026" },
+    { label: "70–84  · High Priority",      color: "#e31a1c" },
+    { label: "55–69  · Medium Priority",    color: "#fd8d3c" },
+    { label: "40–54  · Low Priority",       color: "#feb24c" },
+    { label: "<40    · Not Recommended",    color: "#ffeda0" },
+    { label: "0      · Not Plantable",      color: "#e0e0e0" },
   ];
   return (
     <div className="map-legend">

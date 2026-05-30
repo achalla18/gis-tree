@@ -26,7 +26,11 @@ export default function App() {
     fetch(STATEWIDE_GEOJSON)
       .then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); })
       .then((d) => { setStatewideData(d); setDataStatus("ready"); })
-      .catch(() => setDataStatus("missing"));
+      .catch(() => {
+        // No statewide file yet — show the map shell so the user can still
+        // navigate to County Detail / Top Sites after running a county pipeline.
+        setDataStatus("missing");
+      });
   }, []);
 
   function handleCountyClick(name) {
@@ -40,9 +44,9 @@ export default function App() {
     <div className="app-shell">
       <header className="app-header">
         <div className="app-header-brand">
-          <h1>TreePrioritize Maryland</h1>
+          <h1>TreeGIS Maryland</h1>
           <p className="app-tagline">
-            GIS decision-support for high-impact tree planting
+            Decision-support for impact tree planting
           </p>
         </div>
         <nav className="app-nav">
@@ -69,10 +73,10 @@ export default function App() {
 
         <main className="app-main">
           {dataStatus === "loading" && (
-            <div className="status-banner info">Loading statewide data…</div>
+            <div className="status-banner info">Loading map data…</div>
           )}
 
-          {dataStatus === "missing" && view !== "methodology" && view !== "data-status" && (
+          {dataStatus === "missing" && view === "overview" && (
             <SetupInstructions />
           )}
 
@@ -108,49 +112,38 @@ export default function App() {
 function SetupInstructions() {
   return (
     <div className="setup-instructions">
-      <h2>Setup Required</h2>
+      <h2>No data yet</h2>
       <p>
-        No processed data was found. TreePrioritize Maryland uses{" "}
-        <strong>real GIS data</strong> — it never generates synthetic scores.
-        Follow the steps below to download and process the data.
+        Run the county pipeline to score planting sites. The map will update
+        automatically after each county is processed.
       </p>
 
-      <h3>Step 1 — Check project status</h3>
-      <pre>python backend/project_status.py</pre>
-
-      <h3>Step 2 — Install Python dependencies</h3>
+      <h3>Step 1 — Install Python dependencies</h3>
       <pre>pip install -r requirements.txt</pre>
 
-      <h3>Step 3 — Download public GIS data</h3>
-      <pre>python backend/download_data.py --all</pre>
+      <h3>Step 2 — Get a canopy raster for your county</h3>
+      <pre>python backend/download_data.py --county Frederick --canopy-raster --pixel-size 30</pre>
 
-      <h3>Step 4 — Manually download rasters</h3>
-      <p>Two rasters must be downloaded manually:</p>
-      <ul>
-        <li>
-          <code>data/raw/canopy/maryland_canopy.tif</code> — Maryland 30m canopy
-          cover from Maryland iMAP ImageServer
-        </li>
-        <li>
-          <code>data/raw/landcover/chesapeake_lulc.tif</code> — Chesapeake Bay
-          Program LULC from the Chesapeake Conservancy
-        </li>
-      </ul>
-      <p>See <code>docs/datasets.md</code> for download instructions.</p>
+      <h3>Step 3 — Get a land cover raster for your county</h3>
+      <p>
+        Download the Chesapeake Bay 1m LULC raster for your county from the
+        Chesapeake Conservancy, save it, then clip it:
+      </p>
+      <pre>python backend/preprocess_rasters.py --county Frederick --clip-landcover</pre>
 
-      <h3>Step 5 — Validate inputs</h3>
-      <pre>python backend/validate_data.py --scoring</pre>
+      <h3>Step 4 — Run the county pipeline</h3>
+      <pre>python backend/run_county_pipeline.py Frederick</pre>
+      <p>
+        The pipeline automatically clips statewide vector data to your county
+        and caches it — subsequent runs for the same county are much faster.
+      </p>
 
-      <h3>Step 6 — Run statewide pipeline</h3>
-      <pre>python backend/run_statewide_pipeline.py</pre>
-
-      <h3>Step 7 — Run a county pipeline</h3>
-      <pre>python backend/run_county_pipeline.py Frederick --grid-size 250</pre>
-
-      <p>Once Step 6 completes, refresh this page.</p>
+      <h3>Step 5 — Refresh this page</h3>
+      <p>The map will show your county's scored planting sites.</p>
 
       <p className="note">
-        See <code>docs/reproducibility.md</code> for the full step-by-step guide.
+        Repeat Step 4 for additional counties. Each run adds that county to
+        the overview map.
       </p>
     </div>
   );

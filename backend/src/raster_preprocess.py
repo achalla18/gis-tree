@@ -129,7 +129,7 @@ def clip_raster_to_county(
             "compress":  "lzw",
         })
 
-        print(f"  Writing clipped raster → {output_path}")
+        print(f"  Writing clipped raster -> {output_path}")
         with rasterio.open(output_path, "w", **out_meta) as dst:
             dst.write(clipped_data)
 

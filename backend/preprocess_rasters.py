@@ -51,7 +51,7 @@ def _raster_extra_meta(path: Path) -> dict:
 
 
 def do_clip_canopy(county_name: str, force: bool) -> None:
-    print_section(f"Clip canopy raster → {county_name}")
+    print_section(f"Clip canopy raster -> {county_name}")
 
     if not CANOPY_RASTER_PATH.exists():
         print(
@@ -82,7 +82,7 @@ def do_clip_canopy(county_name: str, force: bool) -> None:
 
 
 def do_clip_landcover(county_name: str, force: bool) -> None:
-    print_section(f"Clip landcover raster → {county_name}")
+    print_section(f"Clip landcover raster -> {county_name}")
 
     if not LANDCOVER_RASTER_PATH.exists():
         print(

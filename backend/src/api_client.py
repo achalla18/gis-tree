@@ -212,7 +212,7 @@ def _save_collection(features: list, output_path: Path) -> int:
     output_path.write_text(
         json.dumps(collection, ensure_ascii=False), encoding="utf-8"
     )
-    print(f"  Saved {len(features):,} features → {output_path}")
+    print(f"  Saved {len(features):,} features -> {output_path}")
     return len(features)
 
 
@@ -463,7 +463,7 @@ def query_imageserver_catalog(
     output_path.write_text(
         json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8"
     )
-    print(f"  Saved catalog JSON → {output_path}")
+    print(f"  Saved catalog JSON -> {output_path}")
     print()
     print("  NOTE: canopy_catalog.json contains catalog metadata only.")
     print("  To get the actual canopy raster (maryland_canopy.tif), you must either:")

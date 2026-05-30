@@ -2,12 +2,12 @@
 Recommend tree species for each grid cell based on site conditions.
 
 Rules (applied in priority order):
-1. distance_to_stream_m <= 100  → River birch, Sycamore, Swamp white oak
-2. impervious_score >= 75 AND canopy_gap_score >= 70 → White oak, Black gum, Red maple
-3. is_near_sidewalk == 1  → Serviceberry, Eastern redbud, Black gum
-4. soil_drainage contains "poorly" → River birch, Red maple, Swamp white oak
-5. soil_drainage contains "well"   → White oak, Black gum, Serviceberry
-6. Otherwise → White oak, Red maple, Serviceberry
+1. distance_to_stream_m <= 100              → River birch, Sycamore, Swamp white oak
+2. impervious_percent >= 60 AND canopy_percent <= 30 → White oak, Black gum, Red maple
+3. distance_to_road_m <= 30                 → Serviceberry, Eastern redbud, Black gum
+4. soil_drainage contains "poorly"          → River birch, Red maple, Swamp white oak
+5. soil_drainage contains "well"            → White oak, Black gum, Serviceberry
+6. Otherwise                                → White oak, Red maple, Serviceberry
 """
 
 from typing import Optional
@@ -20,11 +20,14 @@ _DEFAULT_TREES = "White oak, Red maple, Serviceberry"
 
 
 def _recommend_row(row: pd.Series) -> str:
+    # Near stream → riparian/flood-tolerant species
     if row.get("distance_to_stream_m", 9999) <= 100:
         return "River birch, Sycamore, Swamp white oak"
-    if row.get("impervious_score", 0) >= 75 and row.get("canopy_gap_score", 0) >= 70:
+    # High impervious + low canopy → urban heat-tolerant species
+    if row.get("impervious_percent", 0) >= 60 and row.get("canopy_percent", 100) <= 30:
         return "White oak, Black gum, Red maple"
-    if row.get("is_near_sidewalk", 0) == 1:
+    # Roadside / sidewalk site → ornamental street-friendly species
+    if row.get("distance_to_road_m", 9999) <= 30:
         return "Serviceberry, Eastern redbud, Black gum"
     drainage = str(row.get("soil_drainage", "")).lower()
     if "poorly" in drainage:

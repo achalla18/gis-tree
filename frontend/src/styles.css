@@ -306,6 +306,107 @@ a:hover { text-decoration: underline; }
 }
 
 /* ============================
+   County score stats bar
+   ============================ */
+.county-score-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 0;
+  margin-bottom: 10px;
+  border: 1px solid #dce8dc;
+  border-radius: 6px;
+  overflow: hidden;
+}
+
+.score-stat {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  flex: 1;
+  min-width: 80px;
+  padding: 7px 12px;
+  background: #f7fbf7;
+  border-right: 1px solid #dce8dc;
+}
+.score-stat:last-child { border-right: none; }
+
+.score-stat-label {
+  font-size: 10px;
+  color: #888;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+}
+.score-stat-value {
+  font-size: 16px;
+  font-weight: 700;
+  color: #1b4d1b;
+  margin-top: 2px;
+}
+.score-stat-high  .score-stat-value { color: #c0392b; }
+.score-stat-highest .score-stat-value { color: #800026; }
+
+/* ============================
+   Map controls bar
+   ============================ */
+.map-controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  margin-bottom: 8px;
+  padding: 8px 10px;
+  background: #f4f6f4;
+  border: 1px solid #dce8dc;
+  border-radius: 6px;
+  font-size: 12px;
+}
+
+.score-filter-label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #444;
+  font-size: 12px;
+  cursor: default;
+}
+
+.score-slider {
+  width: 140px;
+  accent-color: #1b4d1b;
+  cursor: pointer;
+}
+
+.score-slider-value {
+  display: inline-block;
+  width: 26px;
+  text-align: center;
+  font-weight: 700;
+  color: #1b4d1b;
+}
+
+.map-showing-count {
+  font-size: 11px;
+  color: #777;
+}
+
+.map-cap-note {
+  color: #aaa;
+}
+
+.map-disclaimer {
+  font-size: 11px;
+  color: #6b5900;
+  background: #fffbe6;
+  border-left: 3px solid #f0ad4e;
+  padding: 5px 10px;
+  margin: 0 0 10px;
+  border-radius: 0 3px 3px 0;
+  line-height: 1.5;
+}
+
+/* ============================
    Top sites table
    ============================ */
 .table-wrapper {
@@ -375,6 +476,7 @@ a:hover { text-decoration: underline; }
   white-space: nowrap;
 }
 .sites-table tr:hover td { background: #f5faf5; }
+.sites-table th.sorted { background: #0f3a0f; }
 
 /* ============================
    Methodology panel

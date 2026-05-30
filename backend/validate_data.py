@@ -58,7 +58,7 @@ def _try_open_geojson(path: Path) -> bool:
     try:
         import geopandas as gpd
         gdf = gpd.read_file(path)
-        print(f"    → {len(gdf):,} features loaded")
+        print(f"    -> {len(gdf):,} features loaded")
         return True
     except Exception as exc:
         print(f"    [ERROR] Cannot open with GeoPandas: {exc}")
@@ -70,7 +70,7 @@ def _try_open_raster(path: Path) -> bool:
     try:
         import rasterio
         with rasterio.open(path) as src:
-            print(f"    → {src.width}×{src.height}px, CRS={src.crs}, bands={src.count}")
+            print(f"    -> {src.width}x{src.height}px, CRS={src.crs}, bands={src.count}")
         return True
     except Exception as exc:
         print(f"    [ERROR] Cannot open with Rasterio: {exc}")

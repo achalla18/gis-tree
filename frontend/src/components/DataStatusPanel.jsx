@@ -27,8 +27,17 @@ function StatusIcon({ status }) {
 }
 
 function MetaSection({ title, metadata, summary, scope }) {
+  const loading = metadata?.status === "loading" || summary?.status === "loading";
   const hasData = metadata?.status === "ok" || summary?.status === "ok";
   const missing = metadata?.status === "missing" && summary?.status === "missing";
+
+  if (loading && !hasData) {
+    return (
+      <div className="data-status-block neutral">
+        <StatusIcon status="loading" /> Checking {title}…
+      </div>
+    );
+  }
 
   if (missing) {
     return (
@@ -118,9 +127,6 @@ function MetaSection({ title, metadata, summary, scope }) {
 }
 
 export default function DataStatusPanel({ selectedCounty }) {
-  const statewideMetadata = useFetch("/processed/statewide/metadata.json");
-  const statewideSummary  = useFetch("/processed/statewide/summary.json");
-
   const safe = safeName(selectedCounty);
   const countyMetadata = useFetch(safe ? `/processed/counties/${safe}/metadata.json` : null);
   const countySummary  = useFetch(safe ? `/processed/counties/${safe}/summary.json`  : null);
@@ -131,13 +137,6 @@ export default function DataStatusPanel({ selectedCounty }) {
       <p className="panel-subtitle">
         Shows whether pipeline outputs have been generated and when they were last run.
       </p>
-
-      <MetaSection
-        title="Statewide (all 24 counties)"
-        metadata={statewideMetadata}
-        summary={statewideSummary}
-        scope="statewide"
-      />
 
       {selectedCounty ? (
         <MetaSection
@@ -158,10 +157,10 @@ export default function DataStatusPanel({ selectedCounty }) {
         <pre>python backend/project_status.py</pre>
         <p>Validate all inputs:</p>
         <pre>python backend/validate_data.py --scoring</pre>
-        <p>Run statewide pipeline:</p>
-        <pre>python backend/run_statewide_pipeline.py</pre>
+        <p>Pre-process vectors for a county (one-time, makes pipeline faster):</p>
+        <pre>python backend/preprocess_vectors.py --county Frederick</pre>
         <p>Run county pipeline:</p>
-        <pre>python backend/run_county_pipeline.py Frederick --grid-size 250</pre>
+        <pre>python backend/run_county_pipeline.py Frederick</pre>
       </div>
     </div>
   );

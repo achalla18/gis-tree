@@ -5,9 +5,7 @@ export default function MethodologyPanel() {
     <div className="methodology-panel">
       <h2>Methodology</h2>
       <p>
-        TreePrioritize Maryland uses only real public GIS datasets. No scores
-        are invented, and no synthetic data is created. If a required dataset is
-        missing, the pipeline fails with a clear error message.
+        TreeGIS Maryland uses only real public datasets.
       </p>
 
       <section>

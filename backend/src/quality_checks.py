@@ -59,9 +59,10 @@ def check_processed_outputs(scored_gdf: gpd.GeoDataFrame) -> None:
     label = "scored grid"
 
     score_cols = [
-        "canopy_gap_score", "impervious_score", "heat_score",
-        "stormwater_score", "community_score", "feasibility_score",
-        "tree_priority_score",
+        "canopy_opportunity_score", "heat_mitigation_score",
+        "stormwater_benefit_score", "community_benefit_score",
+        "feasibility_score", "long_term_success_score",
+        "stewardship_readiness_score", "tree_priority_score",
     ]
     check_score_ranges(scored_gdf, score_cols, label)
     check_geometry_validity(scored_gdf, label)
@@ -76,23 +77,27 @@ def check_processed_outputs(scored_gdf: gpd.GeoDataFrame) -> None:
                 "         Check raster class codes and file paths in config.py."
             )
 
-    # Warn if >90% of cells have feasibility_score == 0
-    if "feasibility_score" in scored_gdf.columns:
-        zero_feas = (scored_gdf["feasibility_score"] == 0).sum()
-        pct = zero_feas / len(scored_gdf)
-        if pct > 0.9:
+    # Warn if plantability gate removes almost everything
+    if "plantability_gate" in scored_gdf.columns:
+        pct_pass = (scored_gdf["plantability_gate"] == 1).mean()
+        if pct_pass < 0.10:
             print(
-                f"  [WARN] {pct*100:.0f}% of cells have feasibility_score = 0.\n"
-                "         Check road data coverage for this county."
+                f"  [WARN] only {pct_pass*100:.0f}% of cells pass the plantability gate.\n"
+                "         Check LULC class codes or raster coverage."
             )
 
-    # Warn if any top cells are "Not Recommended"
-    if "recommended_trees" in scored_gdf.columns:
-        not_rec = (scored_gdf["recommended_trees"] == "Not Recommended").sum()
-        if not_rec > 0:
+    # Warn if all stewardship scores are at the minimum (no park/school data?)
+    if "stewardship_readiness_score" in scored_gdf.columns:
+        min_only = (scored_gdf["stewardship_readiness_score"] <= 45).mean()
+        if min_only > 0.95:
             print(
-                f"  [WARN] {not_rec} cells are marked 'Not Recommended'.\n"
-                "         Review recommend_trees.py rules if this is unexpected."
+                f"  [WARN] {min_only*100:.0f}% of cells have minimum stewardship score.\n"
+                "         Check that school/park layers were loaded correctly."
             )
+
+    # Report recommended site count
+    if "is_recommended" in scored_gdf.columns:
+        n_rec = (scored_gdf["is_recommended"] == 1).sum()
+        print(f"    {n_rec:,} cells meet full recommendation criteria (score>=55, public access, plantable)")
 
     print(f"  Quality checks complete ({len(scored_gdf):,} cells checked)")

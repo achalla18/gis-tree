@@ -7,6 +7,7 @@ All inputs must be real GeoTIFF files. This module never fabricates values.
 import sys
 import numpy as np
 import geopandas as gpd
+import rasterio
 from pathlib import Path
 from rasterstats import zonal_stats
 
@@ -62,7 +63,9 @@ def add_canopy_gap_score(
     canopy rasters based on CANOPY_VALUES_ARE_PERCENT in config.
     """
     validate_raster_exists(canopy_raster_path, "canopy raster")
-    projected = zones.to_crs(ANALYSIS_CRS)
+    with rasterio.open(str(canopy_raster_path)) as src:
+        raster_crs = src.crs
+    projected = zones.to_crs(raster_crs)
 
     stats = zonal_stats(
         projected,
@@ -116,7 +119,9 @@ def add_landcover_percentages(
         "WATER_LULC_CLASSES",
     ])
     validate_raster_exists(landcover_raster_path, "landcover raster")
-    projected = zones.to_crs(ANALYSIS_CRS)
+    with rasterio.open(str(landcover_raster_path)) as src:
+        raster_crs = src.crs
+    projected = zones.to_crs(raster_crs)
 
     stats = zonal_stats(
         projected,

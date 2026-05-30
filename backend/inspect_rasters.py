@@ -291,7 +291,7 @@ Examples:
     if show_landcover:
         print(
             "Tip: after reviewing the unique landcover values above, update:\n"
-            "  backend/src/config.py  →  IMPERVIOUS_LULC_CLASSES, PLANTABLE_LULC_CLASSES, etc."
+            "  backend/src/config.py  ->  IMPERVIOUS_LULC_CLASSES, PLANTABLE_LULC_CLASSES, etc."
         )
 
 

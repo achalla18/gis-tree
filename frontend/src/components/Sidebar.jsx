@@ -1,44 +1,78 @@
 import React from "react";
 
+// All 24 Maryland counties — fallback list when statewide GeoJSON isn't loaded yet
+const MD_COUNTIES = [
+  "Allegany", "Anne Arundel", "Baltimore", "Baltimore City", "Calvert",
+  "Caroline", "Carroll", "Cecil", "Charles", "Dorchester", "Frederick",
+  "Garrett", "Harford", "Howard", "Kent", "Montgomery", "Prince George's",
+  "Queen Anne's", "Saint Mary's", "Somerset", "Talbot", "Washington",
+  "Wicomico", "Worcester",
+];
+
+function getScore(p) {
+  const v = p?.tree_need_score ?? p?.mean_score;
+  return v != null ? Number(v) : null;
+}
+
 export default function Sidebar({ view, selectedCounty, statewideData, dataStatus, onCountySelect }) {
   const features = statewideData?.features ?? [];
-  const sorted = [...features].sort(
-    (a, b) => (b.properties?.tree_need_score ?? 0) - (a.properties?.tree_need_score ?? 0)
-  );
 
-  const showCountySelector = dataStatus === "ready" &&
-    ["county", "top-sites", "data-status"].includes(view);
-  const showCountyList = dataStatus === "ready" && view === "overview";
+  const sorted = [...features].sort((a, b) => {
+    const sa = getScore(a.properties);
+    const sb = getScore(b.properties);
+    if (sb !== null && sa !== null) return sb - sa;
+    if (sb !== null) return 1;
+    if (sa !== null) return -1;
+    const na = a.properties?.COUNTY_NAME || a.properties?.COUNTY || a.properties?.NAME || "";
+    const nb = b.properties?.COUNTY_NAME || b.properties?.COUNTY || b.properties?.NAME || "";
+    return na.localeCompare(nb);
+  });
+
+  // County names from GeoJSON if available, otherwise use hardcoded list
+  const countyNames =
+    sorted.length > 0
+      ? sorted.map((f) => {
+          const p = f.properties || {};
+          return p.COUNTY_NAME || p.COUNTY || p.NAME || p.name || p.cntyname || "";
+        }).filter(Boolean)
+      : MD_COUNTIES;
+
+  const showCountyList     = dataStatus === "ready" && view === "overview";
+  const showCountySelector = ["county", "top-sites", "data-status"].includes(view);
 
   return (
     <aside className="sidebar">
       <div className="sidebar-section">
         <h3>About</h3>
         <p>
-          TreePrioritize Maryland ranks tree planting zones by environmental
-          need, community benefit, and feasibility using real Maryland public
-          GIS data. No scores are invented.
+          TreeGIS Maryland ranks tree planting zones by environmental
+          need, community benefit, and feasibility using  Maryland public
+          data sources.
         </p>
       </div>
 
-      {dataStatus === "missing" && (
+      {dataStatus === "missing" && view === "overview" && (
         <div className="sidebar-section sidebar-warning">
-          <h3>Setup required</h3>
-          <p>No processed outputs found. Check project status:</p>
-          <pre>python backend/project_status.py</pre>
+          <h3>No overview data yet</h3>
+          <p>Run the county pipeline to populate the map:</p>
+          <pre>python backend/run_county_pipeline.py Frederick</pre>
+          <p style={{ marginTop: 6 }}>
+            Then switch to the <strong>County Detail</strong> tab to explore results.
+          </p>
         </div>
       )}
 
-      {showCountyList && (
+      {showCountyList && sorted.length > 0 && (
         <div className="sidebar-section">
           <h3>Counties by Tree Need</h3>
-          <p className="sidebar-hint">Click to view county detail.</p>
+          <p className="sidebar-hint">Click a county to view detail.</p>
           <ul className="county-list">
             {sorted.map((f, i) => {
-              const p     = f.properties || {};
-              const name  = p.COUNTY_NAME || p.NAME || p.name || p.cntyname || `County ${i + 1}`;
-              const score = p.tree_need_score != null ? Number(p.tree_need_score).toFixed(1) : "—";
-              const label = p.priority_label ?? "";
+              const p        = f.properties || {};
+              const name     = p.COUNTY_NAME || p.COUNTY || p.NAME || p.name || p.cntyname || `County ${i + 1}`;
+              const rawScore = getScore(p);
+              const score    = rawScore !== null ? rawScore.toFixed(1) : "—";
+              const label    = p.priority_label ?? "";
               const isSelected = name === selectedCounty;
               return (
                 <li
@@ -64,29 +98,32 @@ export default function Sidebar({ view, selectedCounty, statewideData, dataStatu
             <>
               <p className="selected-county-name">{selectedCounty}</p>
               <button className="back-btn" onClick={() => onCountySelect(null)}>
-                ← Back to statewide
+                ← Back to overview
               </button>
             </>
           ) : (
             <p className="sidebar-hint">Select a county to view detailed data.</p>
           )}
-          {sorted.length > 0 && (
-            <select
-              className="county-select"
-              value={selectedCounty || ""}
-              onChange={(e) => e.target.value && onCountySelect(e.target.value)}
-            >
-              <option value="">Select a county…</option>
-              {sorted.map((f) => {
-                const p    = f.properties || {};
-                const name = p.COUNTY_NAME || p.NAME || p.name || p.cntyname || "";
-                const score = p.tree_need_score != null
-                  ? ` — ${Number(p.tree_need_score).toFixed(1)}`
-                  : "";
-                return <option key={name} value={name}>{name}{score}</option>;
-              })}
-            </select>
-          )}
+          <select
+            className="county-select"
+            value={selectedCounty || ""}
+            onChange={(e) => e.target.value && onCountySelect(e.target.value)}
+          >
+            <option value="">Select a county…</option>
+            {countyNames.map((name) => {
+              const feat  = sorted.find((f) => {
+                const p = f.properties || {};
+                return (p.COUNTY_NAME || p.COUNTY || p.NAME || p.name || p.cntyname) === name;
+              });
+              const s = feat ? getScore(feat.properties) : null;
+              const suffix = s !== null ? ` — ${s.toFixed(1)}` : "";
+              return (
+                <option key={name} value={name}>
+                  {name}{suffix}
+                </option>
+              );
+            })}
+          </select>
         </div>
       )}
 

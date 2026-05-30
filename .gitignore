@@ -15,6 +15,7 @@ env/
 # Data — large raw files not committed
 data/raw/canopy/*.tif
 data/raw/landcover/*.tif
+data/raw/counties/**/*.tif
 data/raw/streams/*.geojson
 data/raw/roads/*.geojson
 data/raw/schools/*.geojson

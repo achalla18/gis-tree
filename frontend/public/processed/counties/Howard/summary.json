@@ -1,0 +1,16 @@
+{
+  "county": "Howard",
+  "grid_size_meters": 250,
+  "total_cells": 10579,
+  "mean_score": 33.1,
+  "max_score": 75.8,
+  "very_high_priority_cells": 0,
+  "high_priority_cells": 0,
+  "medium_priority_cells": 0,
+  "top_main_benefit": "Stormwater benefit",
+  "top_recommended_trees": [
+    "Serviceberry",
+    "White oak",
+    "Red maple"
+  ]
+}

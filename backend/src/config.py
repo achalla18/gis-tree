@@ -106,38 +106,39 @@ API_ENDPOINTS: dict = {
 }
 
 # ---------------------------------------------------------------------------
-# Land cover (LULC) class codes  — Chesapeake Bay Program / Conservancy
+# Land cover (LULC) class codes — Chesapeake Conservancy 2024 Edition
 #
-# The Chesapeake Conservancy 1m LULC raster uses these integer classes:
-#   1  Tree Canopy over turf grass
-#   2  Tree Canopy over impervious surfaces
-#   3  Low Vegetation / Grass
-#   4  Scrub / Shrub
-#   5  Impervious Roads
-#   6  Impervious Non-Road
-#   7  Bare Soil
-#   8  Wetlands / Floodplain
-#   9  Open Water
+# Hierarchical codes: tens digit = major class, units = subclass
+#   1x (11-15)  Tree Canopy  (over turf, impervious, bare soil, water, other)
+#   2x (20-28)  Low Vegetation / Scrub / Grass / Agriculture
+#   3x (30-38)  Impervious  (roads, non-road, sidewalks, etc.)
+#   4x (40-46)  Bare Soil / Barren
+#   5x (50-55)  Open Water
+#   6x (60-65)  Wetlands / Floodplain
+#   8x (80-86)  Agricultural / Crops / Pasture
 #
-# If your raster uses different class codes, update the lists below.
-# IMPORTANT: If any required list is left empty, the scoring pipeline
-# will fail with a clear error telling you exactly what to fill in.
+# Update these lists if your raster uses different codes.
+# Run: python backend/inspect_rasters.py --county Frederick --landcover
+# to see the actual values in your raster.
 # ---------------------------------------------------------------------------
 
 # Surfaces that block tree planting and contribute to heat / runoff
-IMPERVIOUS_LULC_CLASSES = [5, 6]
+IMPERVIOUS_LULC_CLASSES = [30, 31, 32, 33, 34, 35, 36, 37, 38]
 
-# Surfaces suitable for planting (lawn, grass, scrub, bare soil)
-PLANTABLE_LULC_CLASSES = [3, 4, 7]
+# Surfaces suitable for planting (grass, scrub, bare soil, agricultural)
+PLANTABLE_LULC_CLASSES = [20, 21, 22, 23, 24, 25, 26, 27, 28,
+                           40, 41, 42, 43, 44, 45, 46,
+                           80, 81, 82, 83, 84, 85, 86]
 
-# Surfaces where planting is not feasible (water, wetlands, existing canopy)
-NOT_PLANTABLE_LULC_CLASSES = [8, 9]
+# Surfaces where planting is not feasible (water, wetlands)
+NOT_PLANTABLE_LULC_CLASSES = [50, 51, 52, 53, 54, 55,
+                               60, 61, 62, 63, 64, 65]
 
-# Existing tree canopy classes (used for canopy gap calculation from LULC)
-TREE_CANOPY_LULC_CLASSES = [1, 2]
+# Existing tree canopy classes
+TREE_CANOPY_LULC_CLASSES = [11, 12, 13, 14, 15]
 
 # Water pixels
-WATER_LULC_CLASSES = [9]
+WATER_LULC_CLASSES = [50, 51, 52, 53, 54, 55]
 
 # ---------------------------------------------------------------------------
 # Canopy raster interpretation
@@ -223,17 +224,12 @@ STATEWIDE_WEIGHTS = {
 }
 
 COUNTY_GRID_WEIGHTS = {
-    "canopy_gap":        0.30,
-    "impervious":        0.25,
-    "heat_score":        0.15,
-    "stormwater":        0.15,
-    "community":         0.10,
-    "feasibility":       0.05,
-}
-
-HEAT_PROXY_WEIGHTS = {
-    "impervious": 0.6,
-    "canopy_gap": 0.4,
+    "canopy_opportunity":  0.27,
+    "heat_mitigation":     0.22,
+    "stormwater_benefit":  0.18,
+    "community_benefit":   0.13,
+    "feasibility":         0.12,
+    "long_term_success":   0.08,
 }
 
 # Legacy aliases kept for backward compat

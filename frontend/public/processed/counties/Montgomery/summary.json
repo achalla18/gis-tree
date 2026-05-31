@@ -2,15 +2,15 @@
   "county": "Montgomery",
   "grid_size_meters": 250,
   "total_cells": 20830,
-  "mean_score": 29.1,
-  "max_score": 77.6,
+  "mean_score": 30.0,
+  "max_score": 79.6,
   "very_high_priority_cells": 0,
   "high_priority_cells": 0,
   "medium_priority_cells": 0,
   "top_main_benefit": "Stormwater benefit",
   "top_recommended_trees": [
     "Serviceberry",
-    "White oak",
-    "Red maple"
+    "Black gum",
+    "White oak"
   ]
 }

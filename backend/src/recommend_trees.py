@@ -45,7 +45,7 @@ def _join_soil_drainage(
     from .config import ANALYSIS_CRS
 
     drainage_col = None
-    for col in ["DRCLASSDCD", "drclassdcd", "DRAINAGE", "drainage", "drainagecl", "hydgrp"]:
+    for col in ["DRAINCLASS", "DRCLASSDCD", "drclassdcd", "DRAINAGE", "drainage", "drainagecl", "hydgrp"]:
         if col in soils.columns:
             drainage_col = col
             break

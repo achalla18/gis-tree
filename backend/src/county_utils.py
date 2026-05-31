@@ -252,5 +252,5 @@ def clip_geojson_to_county(
     output_path.parent.mkdir(parents=True, exist_ok=True)
     result.to_file(output_path, driver="GeoJSON")
 
-    print(f"  Clipped {len(data)} → {len(result)} features within {county_name}")
+    print(f"  Clipped {len(data)} -> {len(result)} features within {county_name}")
     return len(result)

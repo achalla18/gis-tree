@@ -1,193 +1,249 @@
 # Methodology
 
-TreePrioritize Maryland uses a two-tier scoring system:
+TreePrioritize Maryland uses a two-stage scoring model to rank every 250m × 250m
+grid cell in a county for tree planting priority.
 
-1. **Statewide:** Rank all 24 Maryland counties by Tree Need Score.
-2. **County:** Rank 200m × 200m grid cells within a county by Tree Priority Score.
+**Stage 1 — Plantability Gate:** Eliminates cells where trees cannot realistically grow.  
+**Stage 2 — Priority Score:** Ranks surviving cells on six components weighted by ecological and social benefit.
 
-All scores are computed from real GIS data only. No values are invented.
-
----
-
-## Statewide Scoring
-
-### Inputs (per county)
-
-| Input | Source | Unit |
-|---|---|---|
-| Mean canopy cover (%) | Maryland 30m canopy raster | 0–100 |
-| Mean impervious surface (%) | Chesapeake LULC raster | 0–100 |
-| Stream buffer need (%) | Streams vector + county polygon | 0–100 |
-
-### Formula
-
-All component scores are min-max normalized across all Maryland counties before
-weighting, so the final score is always 0–100.
-
-```
-Canopy Gap Score = normalize(100 - canopy_pct)
-Impervious Score = normalize(impervious_pct)
-
-Heat Proxy Score =
-  0.6 × Impervious Score
-+ 0.4 × Canopy Gap Score
-
-Stream Buffer Need Score = normalize(stream_buffer_need_pct)
-
-Tree Need Score =
-  0.35 × Canopy Gap Score
-+ 0.30 × Impervious Score
-+ 0.20 × Heat Proxy Score
-+ 0.15 × Stream Buffer Need Score
-```
-
-### Stream Buffer Need
-
-Computed as the fraction of each county's area that is **not** covered by a
-30-metre buffer around stream centerlines. Counties with more unbuffered stream
-banks rank higher on this metric, indicating more opportunity to plant
-riparian trees.
+All scores are derived from real public GIS data only. No values are invented.
 
 ---
 
-## County Grid Scoring
+## Stage 1 — Plantability Gate
 
-### Grid
+Each grid cell is assigned a gate value of 1 (plantable) or 0 (not plantable).
+A cell is excluded if ANY of the following are true:
 
-Each county is divided into a 200m × 200m grid. Cells are clipped to the
-county boundary. Only cells that intersect the county are kept.
-
-### Inputs (per cell)
-
-| Input | Source | Unit |
-|---|---|---|
-| Mean canopy cover (%) | Maryland 30m canopy raster | 0–100 |
-| Mean impervious surface (%) | Chesapeake LULC raster | 0–100 |
-| Distance to nearest stream (m) | Streams vector | metres |
-| Distance to nearest school (m) | Schools vector | metres |
-| Distance to nearest park (m) | Parks vector | metres |
-| Near sidewalk flag | Roads vector (15m buffer) | 0 or 1 |
-| Soil drainage (optional) | SSURGO Soils | category |
-
-### Formula
-
-```
-Canopy Gap Score = normalize(100 - canopy_pct)
-Impervious Score = normalize(impervious_pct)
-
-Heat Proxy Score =
-  0.6 × Impervious Score
-+ 0.4 × Canopy Gap Score
-
-Stormwater Score = normalize(1 / (distance_to_stream_m + 1)) × 100
-
-School Score = normalize(1 / (distance_to_school_m + 1)) × 100
-Park Score   = normalize(1 / (distance_to_park_m + 1)) × 100
-Community Benefit Score = 0.6 × School Score + 0.4 × Park Score
-
-Feasibility Score = is_near_sidewalk × 100
-
-Tree Priority Score =
-  0.30 × Canopy Gap Score
-+ 0.25 × Impervious Score
-+ 0.15 × Heat Proxy Score
-+ 0.15 × Stormwater Score
-+ 0.10 × Community Benefit Score
-+ 0.05 × Feasibility Score
-```
-
-All component scores are min-max normalized within the county before weighting.
-
----
-
-## Score Interpretation
-
-| Score | Interpretation |
+| Condition | Reason |
 |---|---|
-| 80–100 | Highest priority — strong need, near community assets, feasible |
-| 60–80 | High priority |
-| 40–60 | Moderate priority |
-| 20–40 | Lower priority |
-| 0–20 | Lowest priority |
+| Water coverage >= 20% | No room for trees in water bodies |
+| Impervious coverage >= 70% | Dominated by buildings and roads — planting not feasible |
+| Canopy coverage >= 75% | Already well-treed — additional planting not needed |
+| Plantable land < 10% | Insufficient ground for a new tree (only applied where LULC data exists) |
 
-Scores reflect **relative** priority within the county or state. A score of 90
-does not mean 90% canopy gap — it means this site ranks in the top tier
-relative to all other sites in the analysis.
+This follows the "Possible UTC" concept from Locke et al. (2010), which excludes roads,
+buildings, and water from candidate planting sites.
 
 ---
 
-## Data Loading Strategy
+## Stage 2 — Six-Component Priority Score
 
-### Statewide vector cache
-
-For statewide scoring, each layer (streams, roads, schools, parks) is downloaded
-once and saved to `data/raw/{layer}/{layer}.geojson`. These files cover all
-24 Maryland counties.
-
-### County-specific cache
-
-For county pipeline runs, the pipeline checks for county-specific files first:
+### Final formula
 
 ```
-data/raw/counties/{CountyFolder}/{layer}.geojson
+tree_priority_score =
+    plantability_gate                       (0 or 1)
+  × (stewardship_readiness_score / 100)     (0.45 – 1.0 continuous multiplier)
+  × (
+      0.27 × canopy_opportunity_score
+    + 0.22 × heat_mitigation_score
+    + 0.18 × stormwater_benefit_score
+    + 0.13 × community_benefit_score
+    + 0.12 × feasibility_score
+    + 0.08 × long_term_success_score
+    )
 ```
 
-If a county-specific file exists, it is used directly. This is faster because
-it is smaller and already clipped to the county boundary.
+All component scores are 0–100 and are NOT normalized within the county, so scores
+are directly comparable across counties.
 
-If the county-specific file is missing, the pipeline falls back to the
-statewide file and clips it to the county boundary on the fly.
+---
 
-### Envelope API filtering
+### Component Definitions
 
-When downloading county-specific data, the ArcGIS REST API is asked to return
-only features that intersect the county **bounding box** (envelope):
+#### 1. Canopy Opportunity Score (weight 0.27)
+
+Combines two signals of tree planting need:
 
 ```
-geometry={"xmin":...,"ymin":...,"xmax":...,"ymax":...,"spatialReference":{"wkid":4326}}
-geometryType=esriGeometryEnvelope
-inSR=4326
-spatialRel=esriSpatialRelIntersects
+stocking_need = 100 × (1 - tree_canopy_lulc / (tree_canopy_lulc + plantable))
+canopy_opportunity = 0.60 × canopy_gap + 0.40 × stocking_need
 ```
 
-This dramatically reduces the number of features returned compared to a
-full statewide download. For example, parcel data may have millions of
-features statewide but only tens of thousands in one county.
+- **canopy_gap** = 100 - canopy_percent (from 30m canopy raster)
+- **stocking_need** = i-Tree stocking need formula: how much of the "possible canopy space"
+  (tree cover + plantable land) is currently unfilled? Defaults to 50 when LULC is unavailable.
 
-### Exact GeoPandas clipping
+Source: i-Tree Landscape stocking need formula; Locke et al. (2010).
 
-Because the envelope is a bounding box, the downloaded features may extend
-slightly outside the county. After the API download, GeoPandas clips the
-result to the precise county polygon:
+#### 2. Heat Mitigation Score (weight 0.22)
 
-```python
-clip_geojson_to_county(temp_path, county_name, output_path)
+```
+heat_mitigation = 0.55 × impervious + 0.35 × canopy_gap + 0.10 × road_adjacency_score
 ```
 
-This ensures that `data/raw/counties/Frederick/parcels.geojson` contains
-only parcels within Frederick County, not the surrounding bounding-box region.
+High impervious cover + low canopy + proximity to roads = highest urban heat island
+benefit from tree planting.
 
-### Why this matters for large layers
+Source: USDA Forest Service UTC assessment (2021); EPA urban heat island research.
 
-| Layer | Statewide size (est.) | County size (est.) |
+#### 3. Stormwater Benefit Score (weight 0.18)
+
+```
+stormwater_benefit = 0.45 × impervious + 0.35 × stream_buffer_score + 0.20 × plantable
+```
+
+Trees near impervious surfaces and streams intercept the most stormwater runoff.
+Stream buffer score uses a step function based on riparian science thresholds.
+
+Source: USFS riparian buffer guidelines; Chesapeake Bay stormwater research.
+
+#### 4. Community Benefit Score (weight 0.13)
+
+```
+community_benefit = 0.45 × school_score + 0.35 × park_score + 0.20 × access_score
+```
+
+Prioritizes sites near schools and parks where trees provide the greatest visible
+community benefit and educational value.
+
+#### 5. Feasibility Score (weight 0.12)
+
+```
+feasibility = 0.35 × stewardship_readiness
+            + 0.30 × plantable_percent
+            + 0.20 × soil_suitability_score
+            + 0.15 × constraint_avoidance
+```
+
+Can a tree club realistically plant and maintain a tree here? Soil suitability uses
+real SSURGO drainage data (DRAINCLASS) when available, defaults to 50 otherwise.
+
+#### 6. Long-Term Success Score (weight 0.08)
+
+```
+long_term_success = 0.35 × soil_suitability_score
+                  + 0.25 × stewardship_readiness
+                  + 0.20 × constraint_avoidance
+                  + 0.20 × access_score
+```
+
+Will the tree survive and be maintained long-term? Soil drainage is the strongest
+predictor — poorly-drained clay soils kill trees faster than any other site factor.
+
+Source: Philadelphia stewardship study; USDA SSURGO soil drainage classification.
+
+---
+
+## Stewardship Readiness Score (Multiplier)
+
+The stewardship score acts as a continuous multiplier (0.45–1.0) on the final score.
+It reflects community capacity and public land access — two factors the Philadelphia
+stewardship study found to matter as much as environmental need.
+
+| Tier | Score | Condition |
 |---|---|---|
-| Parcels | 2M+ features | 20–80k features |
-| Soils | 200k+ features | 5–20k features |
-| Roads | 500k+ features | 10–30k features |
+| On public grounds | 100 | Cell centroid within 50m of a school or park |
+| Near institution | 80 | Within 250m of a school or park |
+| Road corridor | 65 | Road within 100m AND plantable >= 10% |
+| Default | 45 | Private/unknown ownership (no parcel data available) |
 
-Downloading the full statewide parcels layer statewide takes 20–60 minutes
-and produces a very large file. A county-bounded download for Frederick takes
-a few minutes and produces a much smaller, more usable file.
+---
+
+## Step-Function Distance Scores
+
+All distance-based scores use ecologically motivated step functions instead of
+continuous 1/(d+1) formulas. Step functions produce stable, interpretable thresholds
+and avoid the right-skew that causes 1/(d+1) scores to cluster near zero for most cells.
+
+| Score | Thresholds |
+|---|---|
+| stream_buffer_score | <=30m=100, <=100m=85, <=250m=60, <=500m=25, else=10 |
+| road_adjacency_score | <=30m=100, <=75m=70, <=150m=40, else=10 |
+| access_score | <=50m=100, <=100m=70, <=250m=40, else=10 |
+| school_score | <=250m=100, <=500m=70, <=1000m=40, else=10 |
+| park_score | <=100m=100, <=250m=80, <=500m=50, else=10 |
+
+---
+
+## Soil Suitability Score
+
+SSURGO DRAINCLASS is mapped to a planting suitability score (0–100):
+
+| Drainage Class | Score |
+|---|---|
+| Well drained | 90 |
+| Moderately well drained | 80 |
+| Somewhat excessively drained | 60 |
+| Somewhat poorly drained | 55 |
+| Excessively drained | 40 |
+| Poorly drained | 35 |
+| Very poorly drained | 20 |
+
+HYDROLGRP (hydrologic group) provides a secondary signal (30% weight vs. 70% for drainage class):
+
+| Group | Score | Characteristics |
+|---|---|---|
+| B | 85 | Moderate infiltration — best for most trees |
+| A | 75 | High infiltration — can be drought-prone |
+| C | 60 | Slow infiltration — loamy |
+| D | 40 | Very slow — clay-dominated, compaction risk |
+
+Final: `soil_suitability = 0.70 × drain_score + 0.30 × hydro_score`
+
+---
+
+## Priority Tiers
+
+| Score Range | Label |
+|---|---|
+| >= 85 | Very High Priority |
+| >= 70 | High Priority |
+| >= 55 | Medium Priority |
+| >= 40 | Low Priority |
+| > 0 | Not Recommended |
+| 0 | Not Plantable |
+
+**Recommended sites** (is_recommended = 1) must meet all of:
+- tree_priority_score >= 55
+- plantability_gate = 1
+- stewardship_readiness_score >= 50
+- feasibility_score >= 40
+- plantable_percent >= 10% (when LULC data exists)
+
+---
+
+## Statewide Scoring (County Ranking)
+
+County-level scoring ranks all 24 Maryland counties on four components:
+
+```
+tree_need_score =
+  0.35 × canopy_gap_score
++ 0.30 × impervious_surface_score
++ 0.20 × heat_proxy_score
++ 0.15 × stream_buffer_need_score
+```
+
+All component scores are min-max normalized across all 24 counties before weighting.
+
+---
+
+## Research Basis
+
+- **Locke et al. (2010)** — USDA/NRS: separates need from suitability; Possible UTC concept
+- **i-Tree Landscape** — tree stocking need formula
+- **USDA Forest Service UTC Assessment (2021)** — combining canopy, impervious, socioeconomic, and heat data
+- **Nyelele & King (2022)** — comparison of i-Tree vs. spatial decision-support tools
+- **Philadelphia stewardship study** — community capacity and public land access matter as much as environmental need
+- **USFS spatial decision-support (Baltimore)** — heat, stormwater, and pollution-removal tradeoffs
+
+---
+
+## Coordinate Reference Systems
+
+| CRS | EPSG | Used for |
+|---|---|---|
+| NAD83 / Maryland State Plane | EPSG:26985 | All distance and area calculations |
+| WGS84 | EPSG:4326 | All exports and frontend files |
 
 ---
 
 ## Limitations
 
-- The 30m canopy raster may undercount fine-grained urban tree gaps.
-- Heat proxy is approximated from impervious and canopy only; actual land
-  surface temperature data would improve accuracy.
-- Parcel ownership is not included in the MVP scoring; some high-scoring cells
-  may be on private land.
-- Soil drainage improves tree recommendations but is optional.
-- County envelope filtering may include a narrow strip of features from
-  neighboring counties; these are removed by the GeoPandas clip step.
+- 30m canopy raster may miss fine-grained urban gaps (e.g. single backyard)
+- No parcel ownership data — stewardship uses proximity proxy instead of actual land access
+- Climate projections not used — scores reflect current conditions only
+- Equity/environmental justice layer not yet integrated
+- Results identify candidate zones for review, not final planting approvals

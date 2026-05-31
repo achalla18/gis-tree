@@ -76,17 +76,21 @@ python backend/preprocess_rasters.py --county Frederick --clip-canopy
 > metadata only — it is **not** the raster. The GeoTIFF requires the ImageServer
 > export or a manual download from the iMAP portal.
 
-**Chesapeake Bay LULC raster** — manual download required:
-```
-data/raw/landcover/chesapeake_lulc.tif
-```
-Source: Chesapeake Conservancy High Resolution Land Use Data  
-URL: https://www.chesapeakeconservancy.org/conservation-innovation-center/high-resolution-data/land-use-data-project/
+**Chesapeake Bay LULC raster (1m, 2024 Edition)** — manual download required per county:
 
-Once downloaded, clip to county:
-```bash
-python backend/preprocess_rasters.py --county Frederick --clip-landcover
+1. Visit https://www.sciencebase.gov/catalog/item/66d099c9d34e98e8a924e574
+2. Find the child item for your county (e.g., `howa_24027_lulc_2021_2024-Edition.tif`)
+3. Download the `_2021_2024-Edition.tif` file
+4. Move it to the county folder:
+
 ```
+data/raw/counties/Frederick/landcover.tif   (fred_24021_lulc_2021_2024-Edition.tif)
+data/raw/counties/Howard/landcover.tif      (howa_24027_lulc_2021_2024-Edition.tif)
+data/raw/counties/Montgomery/landcover.tif  (mont_24031_lulc_2021_2024-Edition.tif)
+```
+
+County-specific tiles are preferred over a clipped statewide raster because they
+provide complete 1m coverage with no gaps at county edges.
 
 ### 4. Check project status and validate
 
@@ -293,31 +297,45 @@ you run the pipelines, refresh the page and the maps will load.
 
 ## Scoring Formulas
 
-### Statewide
+### Statewide (County Ranking)
 
 ```
 Tree Need Score =
-  0.35 × Canopy Gap Score
-+ 0.30 × Impervious Surface Score
-+ 0.20 × Heat Proxy Score
-+ 0.15 × Stream Buffer Need Score
-
-Heat Proxy = 0.6 × Impervious + 0.4 × Canopy Gap
+  0.35 x Canopy Gap Score
++ 0.30 x Impervious Surface Score
++ 0.20 x Heat Proxy Score
++ 0.15 x Stream Buffer Need Score
 ```
 
-### County Grid (250m cells)
+### County Grid — Two-Stage Model (250m cells)
+
+**Stage 1 — Plantability Gate**
+
+A cell scores 0 (not plantable) if ANY condition is true:
+- Water coverage >= 20%
+- Impervious coverage >= 70%
+- Canopy coverage >= 75%
+- Plantable land < 10% (when LULC data exists)
+
+**Stage 2 — Priority Score**
 
 ```
 Tree Priority Score =
-  0.30 × Canopy Gap Score
-+ 0.25 × Impervious Surface Score
-+ 0.15 × Heat Proxy Score
-+ 0.15 × Stormwater/Stream Score
-+ 0.10 × Community Benefit Score
-+ 0.05 × Feasibility Score
+    plantability_gate (0 or 1)
+  x (stewardship_readiness / 100)    <- 0.45 to 1.0 multiplier
+  x (
+      0.27 x Canopy Opportunity Score
+    + 0.22 x Heat Mitigation Score
+    + 0.18 x Stormwater Benefit Score
+    + 0.13 x Community Benefit Score
+    + 0.12 x Feasibility Score
+    + 0.08 x Long-Term Success Score
+    )
 ```
 
-See `docs/methodology.md` for full details.
+**Priority Tiers:** >= 85 Very High, >= 70 High, >= 55 Medium, >= 40 Low
+
+See `docs/methodology.md` for full component formulas and soil scoring details.
 
 ---
 

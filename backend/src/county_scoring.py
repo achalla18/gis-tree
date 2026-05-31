@@ -47,7 +47,7 @@ import pandas as pd
 
 from .config import COUNTY_GRID_WEIGHTS
 from .raster_metrics import add_canopy_gap_score, add_landcover_percentages
-from .vector_metrics import add_stream_data, add_community_data, add_road_data
+from .vector_metrics import add_stream_data, add_community_data, add_road_data, add_soil_data
 
 
 # ── Stage 1: Plantability Gate ────────────────────────────────────────────────
@@ -214,6 +214,12 @@ def score_county_grid(
     print("    Road proximity scores …")
     result = add_road_data(result, roads)
 
+    if soils is not None:
+        print("    Soil suitability scores …")
+        result = add_soil_data(result, soils)
+    else:
+        result["soil_suitability_score"] = 50.0
+
     # ── Stage 1: Plantability gate ────────────────────────────────────────────
     print("    Stage 1: plantability gate …")
     result["plantability_gate"] = _plantability_gate(result)
@@ -274,20 +280,21 @@ def score_county_grid(
         + 0.20 * result["access_score"]
     ).clip(0, 100).round(2)
 
+    soil_suitability = result["soil_suitability_score"].fillna(50.0)
+
     # 5. Feasibility Score
     #    Can a tree club realistically plant here?
-    #    Soil suitability defaults to 50 (moderate) when SSURGO is unavailable.
     result["feasibility_score"] = (
         0.35 * result["stewardship_readiness_score"]   # ownership/public-access proxy
         + 0.30 * plantable                              # room for a tree
-        + 0.20 * 50.0                                   # soil suitability (unknown → 50)
+        + 0.20 * soil_suitability                       # soil drainage/quality (SSURGO or 50)
         + 0.15 * constraint_avoidance                   # absence of physical obstacles
     ).clip(0, 100).round(2)
 
     # 6. Long-Term Success Score
     #    Will the tree survive and be maintained? (Philadelphia stewardship insight)
     result["long_term_success_score"] = (
-        0.35 * 50.0                                     # soil suitability (unknown → 50)
+        0.35 * soil_suitability                         # soil drainage/quality (SSURGO or 50)
         + 0.25 * result["stewardship_readiness_score"]  # community/org capacity
         + 0.20 * constraint_avoidance                   # no physical obstacles
         + 0.20 * result["access_score"]                 # maintenance crew access

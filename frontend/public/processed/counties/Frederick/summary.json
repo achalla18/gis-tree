@@ -2,15 +2,15 @@
   "county": "Frederick",
   "grid_size_meters": 250,
   "total_cells": 27723,
-  "mean_score": 22.8,
-  "max_score": 81.5,
+  "mean_score": 23.5,
+  "max_score": 83.1,
   "very_high_priority_cells": 0,
   "high_priority_cells": 0,
   "medium_priority_cells": 0,
   "top_main_benefit": "Stormwater benefit",
   "top_recommended_trees": [
+    "Black gum",
     "Serviceberry",
-    "White oak",
-    "Red maple"
+    "White oak"
   ]
 }

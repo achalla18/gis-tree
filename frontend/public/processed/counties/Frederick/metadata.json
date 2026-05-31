@@ -2,7 +2,7 @@
   "project": "TreePrioritize Maryland",
   "scope": "county",
   "county": "Frederick",
-  "created_at": "2026-05-30T21:52:49.168784+00:00",
+  "created_at": "2026-05-31T15:47:24.116516+00:00",
   "grid_size_meters": 250,
   "input_files": {
     "county_boundaries": "C:\\Users\\arjun\\OneDrive\\Desktop\\TreeGIS\\data\\raw\\maryland_counties\\maryland_counties.geojson",
@@ -12,8 +12,8 @@
     "roads": "C:\\Users\\arjun\\OneDrive\\Desktop\\TreeGIS\\data\\raw\\roads\\roads.geojson",
     "schools": "C:\\Users\\arjun\\OneDrive\\Desktop\\TreeGIS\\data\\raw\\schools\\schools.geojson",
     "parks": "C:\\Users\\arjun\\OneDrive\\Desktop\\TreeGIS\\data\\raw\\parks\\parks.geojson",
-    "parcels": null,
-    "soils": null
+    "parcels": "",
+    "soils": "ssurgo_soils.geojson"
   },
   "output_files": {
     "candidate_grid": "data/processed/counties/Frederick/candidate_grid.geojson",
@@ -28,8 +28,5 @@
     "feasibility": 0.12,
     "long_term_success": 0.08
   },
-  "notes": [
-    "Parcels missing; feasibility does not include parcel ownership.",
-    "Soils missing; tree recommendations do not include soil drainage."
-  ]
+  "notes": []
 }

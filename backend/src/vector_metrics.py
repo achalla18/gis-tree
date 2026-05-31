@@ -8,9 +8,40 @@ after min-max normalization.
 """
 
 import numpy as np
+import pandas as pd
 import geopandas as gpd
 
 from .config import ANALYSIS_CRS
+
+
+# ── SSURGO soil suitability lookup tables ─────────────────────────────────────
+# DRAINCLASS → 0–100 tree-planting suitability score.
+# Well drained and moderately well drained soils support the broadest range of
+# species. Excessively drained soils are drought-prone; poorly drained soils
+# are waterlogged and compacted. Source: USDA SSURGO documentation.
+_DRAIN_CLASS_SCORES: dict = {
+    "Well drained":                 90,
+    "Moderately well drained":      80,
+    "Somewhat excessively drained": 60,
+    "Somewhat poorly drained":      55,
+    "Excessively drained":          40,
+    "Poorly drained":               35,
+    "Very poorly drained":          20,
+}
+
+# Hydrologic Soil Group → score.
+# Group B is ideal for most trees (moderate infiltration, good root zone).
+# Group A drains fast (drought risk in dry spells). Group D is clay-dominated
+# (compaction, standing water). Dual codes (A/D etc.) are hydric variants.
+_HYDRO_GROUP_SCORES: dict = {
+    "A":   75,
+    "B":   85,
+    "C":   60,
+    "D":   40,
+    "A/D": 57,
+    "B/D": 62,
+    "C/D": 50,
+}
 
 
 def clip_layer_to_county(
@@ -176,4 +207,75 @@ def add_road_data(
     result["distance_to_road_m"]   = np.round(dists, 1)
     result["road_adjacency_score"] = _road_adjacency_score(dists)
     result["access_score"]         = _access_score(dists)
+    return result
+
+
+def add_soil_data(
+    grid: gpd.GeoDataFrame,
+    soils: gpd.GeoDataFrame,
+) -> gpd.GeoDataFrame:
+    """
+    Spatial join SSURGO soil polygons to grid cells and compute soil_suitability_score.
+
+    Score = 0.70 * drain_score + 0.30 * hydro_group_score (both 0-100).
+    Default = 50 when no soil polygon covers a cell.
+
+    Adds columns
+    ------------
+    soil_drain_class       : DRAINCLASS string from SSURGO (e.g. 'Well drained')
+    soil_hydro_group       : HYDROLGRP string from SSURGO (e.g. 'B')
+    soil_suitability_score : combined 0-100 score (higher = better for trees)
+    """
+    result = grid.copy()
+
+    soils_proj = soils.to_crs(ANALYSIS_CRS).copy()
+    soils_proj.geometry = soils_proj.geometry.make_valid()
+    soils_proj = soils_proj[~soils_proj.geometry.is_empty].reset_index(drop=True)
+
+    keep_cols = [c for c in ["DRAINCLASS", "HYDROLGRP"] if c in soils_proj.columns]
+    if not keep_cols:
+        result["soil_suitability_score"] = 50.0
+        return result
+
+    soils_proj = soils_proj[keep_cols + ["geometry"]]
+
+    # Join centroids to soil polygons (most cells will fall within one polygon)
+    centroids = gpd.GeoDataFrame(
+        index=grid.index,
+        geometry=grid.to_crs(ANALYSIS_CRS).geometry.centroid,
+        crs=ANALYSIS_CRS,
+    )
+    joined = gpd.sjoin(centroids, soils_proj, how="left", predicate="within")
+    joined = joined[~joined.index.duplicated(keep="first")]
+
+    # Drain class score
+    if "DRAINCLASS" in joined.columns:
+        drain_scores = (
+            joined["DRAINCLASS"]
+            .str.strip()
+            .map(_DRAIN_CLASS_SCORES)
+            .reindex(result.index)
+            .fillna(50.0)
+        )
+        result["soil_drain_class"] = joined["DRAINCLASS"].reindex(result.index)
+    else:
+        drain_scores = pd.Series(50.0, index=result.index)
+
+    # Hydrologic group score
+    if "HYDROLGRP" in joined.columns:
+        hydro_scores = (
+            joined["HYDROLGRP"]
+            .str.strip()
+            .map(_HYDRO_GROUP_SCORES)
+            .reindex(result.index)
+            .fillna(50.0)
+        )
+        result["soil_hydro_group"] = joined["HYDROLGRP"].reindex(result.index)
+    else:
+        hydro_scores = pd.Series(50.0, index=result.index)
+
+    result["soil_suitability_score"] = (
+        0.70 * drain_scores + 0.30 * hydro_scores
+    ).clip(0, 100).round(2)
+
     return result

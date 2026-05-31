@@ -1,251 +1,132 @@
 # Datasets
 
-All data used by TreePrioritize Maryland is real public GIS data. No synthetic
-or mock data is used at any point.
+All data used by TreePrioritize Maryland is real public GIS data.
+No synthetic, mock, or placeholder data is used at any point in the pipeline.
 
 ---
 
 ## API Endpoint Reference
 
-| Layer | Type | Query URL | Default Scope | Notes |
-|---|---|---|---|---|
-| Canopy | ImageServer | `…/MD_CanopyCover/ImageServer/query` | catalog only | raster export later |
-| Streams | FeatureServer/2 | `…/MD_Waterbodies/FeatureServer/2/query` | statewide or county | required |
-| Roads | MapServer/0 | `…/MD_RoadCenterlinesComprehensive/MapServer/0/query` | statewide or county | required |
-| Schools | FeatureServer/5 | `…/MD_EducationFacilities/FeatureServer/5/query` | statewide or county | required |
-| Parks | FeatureServer/5 | `…/MD_ProtectedLands/FeatureServer/5/query` | statewide or county | required |
-| Parcels | MapServer/0 | `…/MD_ParcelBoundaries/MapServer/0/query` | county only preferred | large |
-| Soils | MapServer/0 | `…/MD_SSURGOSoils/MapServer/0/query` | county only preferred | large |
-| County Boundaries | FeatureServer/0 | `…/MD_PhysicalBoundaries/FeatureServer/0/query` | statewide | required for county work |
+All Maryland iMAP services use the base URL:
+`https://mdgeodata.md.gov/imap/rest/services/`
 
-Base URL for all Maryland iMAP services: `https://mdgeodata.md.gov/imap/rest/services/`
-
----
-
-## Statewide API-Downloaded Datasets
-
-These are downloaded via `python backend/download_data.py --all`.
-
-### Canopy Cover — ImageServer Catalog
-
-| Field | Value |
-|---|---|
-| Service type | ArcGIS ImageServer |
-| Service URL | `https://mdgeodata.md.gov/imap/rest/services/Biota/MD_CanopyCover/ImageServer` |
-| Catalog query | `https://mdgeodata.md.gov/imap/rest/services/Biota/MD_CanopyCover/ImageServer/query` |
-| Cached output | `data/raw/canopy/canopy_catalog.json` |
-
-**Important:** `canopy_catalog.json` contains catalog metadata (dataset names,
-spatial reference). It is **not** the raster. See Manual Datasets below.
-
-Known catalog record:
-- OBJECTID: 1  
-- Name: `Biota_MD_CanopyCover_30m_UMD`  
-- Spatial Reference: 102100 / 3857 (Web Mercator)
-
-### Maryland Rivers and Streams
-
-| Field | Value |
-|---|---|
-| Layer URL | `https://mdgeodata.md.gov/imap/rest/services/Hydrology/MD_Waterbodies/FeatureServer/2` |
-| Query URL | `…/FeatureServer/2/query` |
-| Statewide output | `data/raw/streams/streams.geojson` |
-| County output | `data/raw/counties/{CountyFolder}/streams.geojson` |
-
-The `f=geojson` query may fail on this endpoint in some browsers. The downloader
-automatically falls back to `f=json` with Esri-to-GeoJSON conversion.
-
-### Maryland Road Centerlines
-
-| Field | Value |
-|---|---|
-| Layer URL | `https://mdgeodata.md.gov/imap/rest/services/Transportation/MD_RoadCenterlinesComprehensive/MapServer/0` |
-| Statewide output | `data/raw/roads/roads.geojson` |
-| County output | `data/raw/counties/{CountyFolder}/roads.geojson` |
-
-### Maryland Public Schools
-
-| Field | Value |
-|---|---|
-| Layer URL | `https://mdgeodata.md.gov/imap/rest/services/Education/MD_EducationFacilities/FeatureServer/5` |
-| Statewide output | `data/raw/schools/schools.geojson` |
-| County output | `data/raw/counties/{CountyFolder}/schools.geojson` |
-
-### Maryland Protected Lands (Parks)
-
-| Field | Value |
-|---|---|
-| Layer URL | `https://mdgeodata.md.gov/imap/rest/services/Environment/MD_ProtectedLands/FeatureServer/5` |
-| Statewide output | `data/raw/parks/parks.geojson` |
-| County output | `data/raw/counties/{CountyFolder}/parks.geojson` |
-
-### Maryland County Boundaries
-
-| Field | Value |
-|---|---|
-| Layer URL | `https://mdgeodata.md.gov/imap/rest/services/Boundaries/MD_PhysicalBoundaries/FeatureServer/0` |
-| Output | `data/raw/maryland_counties/maryland_counties.geojson` |
+| Layer | Type | Query URL | Notes |
+|---|---|---|---|
+| Canopy (30m) | ImageServer | `Biota/MD_CanopyCover/ImageServer/query` | Exported per county |
+| Streams | FeatureServer/2 | `Hydrology/MD_Waterbodies/FeatureServer/2/query` | Required |
+| Roads | MapServer/0 | `Transportation/MD_RoadCenterlinesComprehensive/MapServer/0/query` | Required |
+| Schools | FeatureServer/5 | `Education/MD_EducationFacilities/FeatureServer/5/query` | Required |
+| Parks | FeatureServer/5 | `Environment/MD_ProtectedLands/FeatureServer/5/query` | Required |
+| Parcels | MapServer/0 | `PlanningCadastre/MD_ParcelBoundaries/MapServer/0/query` | Optional, large |
+| Soils (SSURGO) | MapServer/0 | `Geoscientific/MD_SSURGOSoils/MapServer/0/query` | Optional, improves scoring |
+| County Boundaries | FeatureServer/0 | `Boundaries/MD_PhysicalBoundaries/FeatureServer/0/query` | Required |
 
 ---
 
-## Optional Large Datasets (county-bounded preferred)
+## Raster Datasets
 
-Parcel and soil data are large. Downloading them statewide is impractical.
-The preferred approach is to download only for the county you are analyzing.
-
-### Maryland Parcel Boundaries
+### Canopy Cover Raster (30m resolution)
 
 | Field | Value |
 |---|---|
-| Layer URL | `https://mdgeodata.md.gov/imap/rest/services/PlanningCadastre/MD_ParcelBoundaries/MapServer/0` |
-| County output | `data/raw/counties/{CountyFolder}/parcels.geojson` |
-| Statewide (large) | `data/raw/parcels/parcels.geojson` |
-| Download | `python backend/download_data.py --county Frederick --large-county-layers` |
+| Source | University of Maryland / Maryland iMAP |
+| Service | MD_CanopyCover ImageServer |
+| Resolution | 30m |
+| Values | 0–100 (percent canopy cover per pixel) |
+| County path | `data/raw/counties/{CountyFolder}/canopy.tif` |
+| Statewide path | `data/raw/canopy/maryland_canopy.tif` |
+| Download | `python backend/download_data.py --county Frederick --canopy-raster --pixel-size 30` |
 
-### Maryland SSURGO Soils
+### Chesapeake Bay LULC Raster (1m resolution) — 2024 Edition
 
 | Field | Value |
 |---|---|
-| Layer URL | `https://mdgeodata.md.gov/imap/rest/services/Geoscientific/MD_SSURGOSoils/MapServer/0` |
-| County output | `data/raw/counties/{CountyFolder}/ssurgo_soils.geojson` |
-| Statewide (large) | `data/raw/soils/ssurgo_soils.geojson` |
+| Source | Chesapeake Conservancy / University of Vermont / USGS |
+| Dataset | Chesapeake Bay Land Use/Land Cover Database, 2024 Edition |
+| Resolution | 1 meter |
+| Year | 2021 snapshot (2024 Edition release) |
+| ScienceBase | https://www.sciencebase.gov/catalog/item/66d099c9d34e98e8a924e574 |
+| County path | `data/raw/counties/{CountyFolder}/landcover.tif` |
+| Download | Manual — download county tile from ScienceBase, place at county path |
+
+**How to download a county tile:**
+1. Visit the ScienceBase link above
+2. Navigate to the child item for your county (e.g. `howa_24027_lulc_2021_2024-Edition.tif`)
+3. Download the `_2021_2024-Edition.tif` file
+4. Move it to `data/raw/counties/{CountyFolder}/landcover.tif`
+
+**LULC Class Codes (Chesapeake Conservancy 2024 Edition):**
+
+| Code Range | Class |
+|---|---|
+| 11–15 | Tree Canopy (over turf, impervious, bare soil, water, other) |
+| 20–28 | Low Vegetation / Scrub / Grass |
+| 30–38 | Impervious (roads, non-road, sidewalks) |
+| 40–46 | Bare Soil / Barren |
+| 50–55 | Open Water |
+| 60–65 | Wetlands / Floodplain |
+| 80–86 | Agricultural / Crops / Pasture |
+
+These codes are configured in `backend/src/config.py`. Run `inspect_rasters.py --county Frederick`
+to verify actual values in your downloaded file.
+
+---
+
+## SSURGO Soils Data
+
+| Field | Value |
+|---|---|
+| Source | USDA NRCS / Maryland iMAP |
+| Key fields | DRAINCLASS (drainage class), HYDROLGRP (hydrologic group) |
+| County path | `data/raw/counties/{CountyFolder}/ssurgo_soils.geojson` |
 | Download | `python backend/download_data.py --county Frederick --large-county-layers` |
+
+Used in scoring for:
+- `soil_suitability_score` in feasibility and long-term success components
+- Tree species recommendations (DRAINCLASS drives riparian vs. upland species selection)
+
+Feature counts per county: Frederick ~12k, Howard ~12k, Montgomery ~22k polygons.
 
 ---
 
 ## County-Bounded Download Process
 
-For large layers (parcels, soils) and for faster county-specific workflows:
+For large layers (parcels, soils) the download is spatially bounded to the county:
 
-1. The downloader reads `data/raw/maryland_counties/maryland_counties.geojson`
-   to get the county boundary.
-2. A bounding-box **envelope** is sent as a spatial filter to the ArcGIS REST
-   API (`geometryType=esriGeometryEnvelope`, `spatialRel=esriSpatialRelIntersects`).
-3. The envelope result is saved to a temporary file.
-4. GeoPandas clips the features precisely to the county polygon boundary.
-5. The clipped result is saved to `data/raw/counties/{CountyFolder}/{layer}.geojson`.
-6. The temporary file is deleted (unless `--keep-temp` is passed).
+1. Read county boundary from `data/raw/maryland_counties/maryland_counties.geojson`
+2. Send county bounding box as spatial filter to ArcGIS REST API
+3. Save features to temporary file
+4. GeoPandas clips result precisely to county polygon boundary
+5. Save clipped file to `data/raw/counties/{CountyFolder}/{layer}.geojson`
+6. Delete temporary file
 
-This process significantly reduces download size and processing time compared
-to downloading the full statewide layer.
+This reduces download size dramatically:
 
----
-
-## Raster Workflow
-
-There are three ways to get raster data ready for the scoring pipeline.
-Choose the one that matches your situation.
-
-### Option A — Export county canopy from the Maryland ImageServer (recommended)
-
-If county boundaries are downloaded, the canopy raster can be exported
-directly from the Maryland iMAP ImageServer API:
-
-```bash
-python backend/download_data.py --county Frederick --canopy-raster --pixel-size 30
-```
-
-Output: `data/raw/counties/Frederick/canopy.tif`
-
-This exports a 30m resolution GeoTIFF for the county bounding box and
-verifies it can be opened with Rasterio.
-
-If the export fails, the script prints a clear message explaining where
-to place a manually-downloaded raster.
-
-### Option B — Clip statewide rasters to county
-
-If you already have the statewide rasters downloaded locally, you can clip
-them to any county without downloading again:
-
-```bash
-python backend/preprocess_rasters.py --county Frederick --clip-canopy
-python backend/preprocess_rasters.py --county Frederick --clip-landcover
-python backend/preprocess_rasters.py --county Frederick --all
-```
-
-Output:
-- `data/raw/counties/Frederick/canopy.tif`
-- `data/raw/counties/Frederick/landcover.tif`
-
-### Option C — Manual download (fallback)
-
-Place rasters at the statewide paths and the pipeline will use them:
-- `data/raw/canopy/maryland_canopy.tif`
-- `data/raw/landcover/chesapeake_lulc.tif`
+| Layer | Statewide (est.) | Per-county (est.) |
+|---|---|---|
+| Parcels | 2M+ features | 20–170k features |
+| Soils | 200k+ features | 12–30k features |
+| Roads | 500k+ features | 6–17k features |
 
 ---
 
-## Canopy Raster Details
+## Data Precedence (County Pipeline)
 
-**Service:** Maryland Canopy Cover ImageServer  
-**URL:** `https://mdgeodata.md.gov/imap/rest/services/Biota/MD_CanopyCover/ImageServer`
+The county pipeline resolves each layer in this order:
 
-The canopy cover raster is a 30m resolution GeoTIFF showing percent tree
-canopy cover across Maryland, produced by the University of Maryland.
-Pixel values are 0–100 (percent canopy cover).
+1. `data/raw/counties/{CountyFolder}/{layer}.geojson` — county-specific (preferred)
+2. `data/raw/{layer}/{layer}.geojson` — statewide fallback
+3. Exit with clear error if neither exists (required layers only)
 
-To download manually:
-1. Visit the service URL above.
-2. Use the `exportImage` endpoint or the Maryland iMAP Open Data Portal.
-3. Save to `data/raw/canopy/maryland_canopy.tif`.
-
-Inspect the raster after downloading:
-
-```bash
-python backend/inspect_rasters.py --canopy
-python backend/inspect_rasters.py --county Frederick
-```
-
----
-
-## Chesapeake Bay Program LULC Raster
-
-**Required for scoring.**  
-Path: `data/raw/landcover/chesapeake_lulc.tif`
-
-High-resolution (1m) land use / land cover raster from the Chesapeake Bay
-Program and Chesapeake Conservancy. Used to compute impervious surface
-fractions and plantable area per grid cell.
-
-Download: https://www.chesapeakeconservancy.org/conservation-innovation-center/high-resolution-data/land-use-data-project/
-
-Automatic download via API is **not implemented** — this raster must be
-downloaded manually.
-
-**Expected class codes** (Chesapeake Conservancy 1m LULC):
-
-| Class | Description |
-|---|---|
-| 1 | Tree Canopy over turf / grass |
-| 2 | Tree Canopy over impervious |
-| 3 | Low Vegetation / Grass |
-| 4 | Scrub / Shrub |
-| 5 | Impervious Roads |
-| 6 | Impervious Non-Road |
-| 7 | Bare Soil |
-| 8 | Wetlands / Floodplain |
-| 9 | Open Water |
-
-These codes are configured in `backend/src/config.py`. Use
-`inspect_rasters.py` to verify the actual values in your downloaded file
-before running the pipeline:
-
-```bash
-python backend/inspect_rasters.py --landcover
-```
-
-Do not guess class codes. Use the dataset documentation.
+Same pattern for rasters:
+1. `data/raw/counties/{CountyFolder}/canopy.tif` — county-specific
+2. `data/raw/canopy/maryland_canopy.tif` — statewide fallback
+3. Exit with error if neither exists
 
 ---
 
 ## Download Manifest
 
-Every successful API download appends an entry to:
-```
-data/raw/download_manifest.json
-```
-
-The manifest records the URL, output path, timestamp, feature count, and scope
-(statewide or county) for each download. This lets you audit what data is
-cached and when it was last refreshed.
+Every API download appends an entry to `data/raw/download_manifest.json` recording
+the URL, output path, timestamp, feature count, and county scope. Inspect it to check
+when your data cache was last refreshed.

@@ -17,6 +17,7 @@ data/raw/canopy/*.tif
 data/raw/landcover/*.tif
 data/raw/counties/**/*.tif
 data/raw/counties/**/parcels.geojson
+data/raw/counties/**/ssurgo_soils.geojson
 data/raw/streams/*.geojson
 data/raw/roads/*.geojson
 data/raw/schools/*.geojson

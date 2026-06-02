@@ -9,37 +9,6 @@ export default function MethodologyPanel() {
       </p>
 
       <section>
-        <h3>Data Sources</h3>
-        <ul>
-          <li>
-            <strong>Canopy cover:</strong> Maryland 30m canopy cover raster
-            (Maryland iMAP / UMD)
-          </li>
-          <li>
-            <strong>Impervious surface:</strong> Chesapeake Bay Program LULC
-            raster (Chesapeake Conservancy)
-          </li>
-          <li>
-            <strong>Streams:</strong> MD Waterbodies FeatureServer (Maryland
-            iMAP)
-          </li>
-          <li>
-            <strong>Roads:</strong> MD Road Centerlines Comprehensive
-            (Maryland iMAP)
-          </li>
-          <li>
-            <strong>Schools:</strong> MD Education Facilities (Maryland iMAP)
-          </li>
-          <li>
-            <strong>Parks:</strong> MD Protected Lands (Maryland iMAP)
-          </li>
-          <li>
-            <strong>Soils (optional):</strong> MD SSURGO Soils (Maryland iMAP)
-          </li>
-        </ul>
-      </section>
-
-      <section>
         <h3>Statewide County Scoring</h3>
         <p>Each county receives a Tree Need Score (0–100):</p>
         <pre>{`Tree Need Score =
@@ -104,28 +73,6 @@ Heat Proxy Score =
           <li>Well drained soils → White oak, Black gum, Serviceberry</li>
           <li>Default → White oak, Red maple, Serviceberry</li>
         </ol>
-      </section>
-
-      <section>
-        <h3>Limitations</h3>
-        <ul>
-          <li>
-            Canopy cover raster is at 30m resolution; fine-grained gaps may be
-            missed.
-          </li>
-          <li>
-            Soils data is optional; recommendation accuracy improves when
-            available.
-          </li>
-          <li>
-            Parcels are not included in the MVP; private vs public land is not
-            distinguished.
-          </li>
-          <li>
-            The scoring model is transparent and intentionally simple — it is a
-            decision-support tool, not a definitive prescription.
-          </li>
-        </ul>
       </section>
     </div>
   );

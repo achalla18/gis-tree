@@ -1,25 +1,3 @@
-"""
-County-level pipeline: score a planting-priority grid for one Maryland county.
-
-Required data (checked in order):
-  1. County-specific cache: data/raw/counties/{CountyFolder}/
-  2. Statewide fallback:    data/raw/{layer}/{layer}.geojson
-  3. Rasters:               data/raw/canopy/maryland_canopy.tif
-                            data/raw/landcover/chesapeake_lulc.tif
-
-Optional data (pipeline continues with warnings if missing):
-  data/raw/counties/{CountyFolder}/parcels.geojson
-  data/raw/counties/{CountyFolder}/ssurgo_soils.geojson
-
-Usage
------
-python backend/run_county_pipeline.py Frederick
-python backend/run_county_pipeline.py "Prince George's"
-python backend/run_county_pipeline.py Frederick --grid-size 200
-python backend/run_county_pipeline.py Frederick --top-n 50 --min-score 55
-python backend/run_county_pipeline.py Frederick --force
-"""
-
 import argparse
 import sys
 import time
@@ -67,12 +45,7 @@ log = get_logger("county_pipeline")
 
 
 def _cache_county_vectors(county_name: str, county_gdf) -> None:
-    """Clip statewide vectors to county boundary and save as county-specific files.
 
-    Called automatically when county-specific files are missing.
-    After this runs once, subsequent pipeline runs skip the statewide load
-    entirely and are much faster.
-    """
     import geopandas as gpd
 
     county_dir = COUNTY_RAW_DIR / safe_county_folder(county_name)
@@ -95,11 +68,7 @@ def _cache_county_vectors(county_name: str, county_gdf) -> None:
 
 
 def _check_rasters(county_name: str) -> tuple:
-    """Resolve and return (canopy_path, landcover_path) for the county.
 
-    Prefers county-specific rasters, then falls back to statewide.
-    Exits clearly if neither is available for a given raster type.
-    """
     canopy_path   = resolve_canopy_raster_path(county_name)
     landcover_path = resolve_landcover_raster_path(county_name)
     return canopy_path, landcover_path

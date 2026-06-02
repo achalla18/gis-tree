@@ -1,8 +1,5 @@
 """
-Download and cache Maryland GIS data from ArcGIS REST APIs.
-
 Statewide downloads
--------------------
 python backend/download_data.py --vectors
 python backend/download_data.py --canopy-catalog
 python backend/download_data.py --counties
@@ -11,14 +8,12 @@ python backend/download_data.py --all --include-large
 python backend/download_data.py --all --force
 
 County-bounded downloads
-------------------------
 python backend/download_data.py --county Frederick --county-layers --skip-large
 python backend/download_data.py --county Frederick --county-layers
 python backend/download_data.py --county Frederick --large-county-layers
 python backend/download_data.py --county "Prince George's" --large-county-layers
 
 County raster downloads
------------------------
 python backend/download_data.py --county Frederick --canopy-raster --pixel-size 30
 python backend/download_data.py --county Frederick --canopy-raster --force
 python backend/download_data.py --county Frederick --landcover-raster
@@ -52,9 +47,9 @@ from backend.src.manifest import update_manifest, update_manifest_raster
 from backend.src.utils import print_section
 
 
-# ---------------------------------------------------------------------------
+ 
 # Statewide helpers
-# ---------------------------------------------------------------------------
+ 
 
 def download_vectors(force: bool = False) -> None:
     print_section("Downloading statewide vector layers")
@@ -122,9 +117,9 @@ def download_large_statewide(key: str, force: bool = False) -> None:
         print(f"  ERROR downloading {key}: {exc}", file=sys.stderr)
 
 
-# ---------------------------------------------------------------------------
+ 
 # County-bounded helpers
-# ---------------------------------------------------------------------------
+ 
 
 def _check_county_boundaries_exist() -> bool:
     """Print a clear error and return False if county boundaries are missing."""
@@ -228,9 +223,9 @@ def download_county_layers(
         download_layer_for_county(county_name, layer_key, force=force, keep_temp=keep_temp)
 
 
-# ---------------------------------------------------------------------------
+ 
 # County raster export / landcover notice
-# ---------------------------------------------------------------------------
+ 
 
 def download_canopy_raster_for_county(
     county_name: str,
@@ -338,9 +333,9 @@ def print_landcover_raster_notice(county_name: str) -> None:
     )
 
 
-# ---------------------------------------------------------------------------
+ 
 # CLI
-# ---------------------------------------------------------------------------
+ 
 
 def main() -> None:
     parser = argparse.ArgumentParser(
